@@ -2,12 +2,28 @@
   "manifestVersion": 2,
   "id": "lark-tasks",
   "name": "Lark Tasks",
-  "version": "0.1.1",
-  "description": "在 Orca 中搜索、创建和编辑 Lark / 飞书任务，从任务新建 Git 工作树或在已有工作区启动 AI Agent。",
+  "version": "0.2.0",
+  "description": "Manage Lark and Feishu tasks in Orca. Launch an AI agent in a new Git worktree or an existing workspace. 在 Orca 中管理飞书任务，新建 Git 工作树或在已有工作区启动 AI Agent。",
   "author": { "name": "tonyflux", "url": "https://github.com/tonyflux" },
   "repository": "https://github.com/tonyflux/orca-lark-plugin",
   "license": "MIT",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Lark Tasks for Orca: go from a Lark or Feishu task to a Git worktree and an AI agent."
+  },
+  "screenshots": [
+    {
+      "path": "assets/tasks.png",
+      "alt": "English and Chinese views of the task list with sample tasks and linked workspaces.",
+      "caption": "Search and filter tasks in English or Simplified Chinese."
+    },
+    {
+      "path": "assets/launch.png",
+      "alt": "Task details showing the project, branch and agent selectors for a new worktree or an existing workspace.",
+      "caption": "Launch an agent in a new worktree or choose an existing workspace."
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -18,7 +34,7 @@
     "panels": [
       {
         "id": "lark-tasks",
-        "title": "Lark 任务",
+        "title": "Lark Tasks",
         "icon": "layers",
         "entry": "panel/index.html",
         "ui": "html"
@@ -27,22 +43,22 @@
     "commands": [
       {
         "id": "lark-tasks.refresh",
-        "title": "Lark Tasks: 刷新 Lark 任务列表",
+        "title": "Lark Tasks: Refresh tasks / 刷新任务",
         "when": "global"
       },
       {
         "id": "lark-tasks.start-selected",
-        "title": "Lark Tasks: 从首个待办任务启动工作区",
+        "title": "Lark Tasks: Start work on the first open task / 从首个待办任务启动工作区",
         "when": "global"
       }
     ],
     "statusBarItems": [
       {
         "id": "lark-tasks-status",
-        "text": "Lark 任务",
+        "text": "Lark Tasks",
         "icon": "layers",
         "tone": "neutral",
-        "tooltip": "Lark 任务集成 (点击刷新)",
+        "tooltip": "Refresh Lark tasks / 刷新 Lark 任务",
         "command": "lark-tasks.refresh"
       }
     ],
@@ -62,9 +78,18 @@
     ],
     "settings": [
       {
+        "key": "language",
+        "title": "Language / 界面语言",
+        "description": "Choose the panel language independently of the Lark region. 界面语言不影响 Lark 域名区域。",
+        "type": "string",
+        "default": "auto",
+        "enum": ["auto", "en", "zh"],
+        "enumLabels": ["Match Orca / 跟随 Orca", "English", "简体中文"]
+      },
+      {
         "key": "defaultAgent",
-        "title": "默认启动 Agent",
-        "description": "从 Lark 任务启动工作区时默认使用的 AI Agent",
+        "title": "Default agent / 默认 Agent",
+        "description": "Agent to launch from a Lark task. 从 Lark 任务启动工作区时默认使用的 AI Agent。",
         "type": "string",
         "default": "codex",
         "enum": [
@@ -86,16 +111,16 @@
       },
       {
         "key": "branchPrefix",
-        "title": "建议分支名前缀",
-        "description": "从 Lark 任务创建 Git 工作树时的默认分支前缀",
+        "title": "Branch prefix / 分支名前缀",
+        "description": "Prefix for new worktree branches. 从任务新建工作树时的分支前缀。",
         "type": "string",
         "default": "lark-",
         "placeholder": "lark-"
       },
       {
         "key": "larkBrand",
-        "title": "Lark 域名区域",
-        "description": "选择 Lark 国际版 (open.larksuite.com) 或中国区 (open.feishu.cn)",
+        "title": "Region / Lark 域名区域",
+        "description": "Choose Lark or Feishu for your account. 根据账号选择 Lark 国际版或飞书中国区。",
         "type": "string",
         "default": "lark",
         "enum": [
@@ -104,21 +129,21 @@
         ],
         "enumLabels": [
           "Lark (open.larksuite.com)",
-          "Lark CN (open.feishu.cn)"
+          "Feishu 飞书 (open.feishu.cn)"
         ]
       },
       {
         "key": "larkCliPath",
-        "title": "lark-cli 可执行文件路径",
-        "description": "留空则自动探测 PATH 及 ~/.bun/bin/lark-cli",
+        "title": "lark-cli path / 可执行文件路径",
+        "description": "Leave blank to detect lark-cli automatically. 留空时自动查找 lark-cli。",
         "type": "string",
         "default": "",
         "placeholder": "/Users/you/.bun/bin/lark-cli"
       },
       {
         "key": "appId",
-        "title": "直连 OpenAPI App ID (可选)",
-        "description": "直连 Lark 开放平台时的 App ID；若使用 lark-cli 可留空",
+        "title": "OpenAPI App ID (optional / 可选)",
+        "description": "Leave blank when using lark-cli. 使用 lark-cli 时可留空。",
         "type": "string",
         "default": "",
         "placeholder": "cli_xxxxxxxx"

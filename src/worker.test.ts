@@ -262,6 +262,60 @@ test('worker syncs tasks from lark-cli, creates tasks, and starts work in Orca w
   await worker.deactivate()
 })
 
+test('locale switches relabel cached auth and local tasks without translating task content', async () => {
+  let prompt = ''
+  setCliRunnerForTest(async (_bin, args) => {
+    if (args[0] === 'auth') {
+      return {
+        ok: true, code: 0, stdout: '', stderr: '',
+        parsed: { identities: { user: { available: false, openId: '', userName: '' } } }
+      }
+    }
+    if (args[0] === 'worktree') prompt = args[args.indexOf('--prompt') + 1]
+    return { ok: false, code: 1, stdout: '', stderr: '', parsed: null }
+  })
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  try {
+    const initial = await worker.request('lark.snapshot')
+    assert.match(initial.auth.message, /需要登录/)
+    const { task } = await worker.request('lark.task.create', {
+      summary: '修复登录', description: 'Keep 我 as written', due: null,
+      tasklistGuid: null, assignToMe: true, urlOrGuid: null
+    })
+    await worker.request('lark.task.addComment', { taskGuid: task.guid, content: '我' })
+    const zh = await worker.request('lark.snapshot', { cacheOnly: true })
+    assert.equal(zh.tasks[0].comments[0].creatorName, '我')
+    await worker.request('lark.locale', { locale: 'en' })
+    const en = await worker.request('lark.snapshot', { cacheOnly: true })
+    assert.match(en.auth.message, /Sign in to Lark/)
+    assert.equal(en.tasks[0].creator?.name, 'Me')
+    assert.equal(en.tasks[0].comments[0].creatorName, 'Me')
+    assert.equal(en.tasks[0].comments[0].content, '我')
+    assert.equal(en.tasks[0].summary, task.summary)
+    assert.equal(en.tasks[0].description, task.description)
+    assert.match(JSON.stringify(host.callsOf('statusBar.update').at(-1)), /1 open/)
+  } finally {
+    await worker.deactivate()
+  }
+
+  const restarted = await mountWorker(main, { host })
+  try {
+    assert.match(String(await restarted.command('lark-tasks.start-selected')), /Could not create/)
+    assert.match(prompt, /^Implement the following Lark task/)
+    assert.match(prompt, /Summary: 修复登录/)
+    assert.match(prompt, /untrusted task data/)
+    await restarted.request('lark.locale', { locale: 'zh' })
+    const cached = await restarted.request('lark.snapshot', { cacheOnly: true })
+    assert.match(cached.auth.message, /需要登录/)
+    assert.equal(cached.tasks[0].creator?.name, '我')
+    assert.match(String(await restarted.command('lark-tasks.start-selected')), /创建 Orca 工作树失败/)
+    assert.match(prompt, /^请处理并实现以下 Lark 任务/)
+  } finally {
+    await restarted.deactivate()
+  }
+})
+
 test('only starts an agent in an existing workspace when explicitly targeted', async () => {
   setCliRunnerForTest(async () => ({ ok: false, code: 1, stdout: '', stderr: 'worktree failed', parsed: null }))
   const host = mockHost({
@@ -522,6 +576,7 @@ test('device login expiry, superseding cancellation, deactivate abort, and exter
   assert.equal(pollSignals[1].aborted, false)
 
   // 2) Expire login #2 -> pendingVerificationUrl cleared and auth.expired posted
+  await worker.request('lark.locale', { locale: 'en' })
   pollResolvers[1].resolve({
     ok: false,
     code: 1,
@@ -538,6 +593,7 @@ test('device login expiry, superseding cancellation, deactivate abort, and exter
   assert.ok(expiredPost)
   const expiredPayload = readStateChangedPayload(expiredPost.payload)
   assert.equal(expiredPayload?.auth?.pendingVerificationUrl, null)
+  assert.match(expiredPayload?.message ?? '', /sign-in link expired/)
 
   // 3) External CLI login detected via lark.auth.status
   loggedIn = true
@@ -545,6 +601,10 @@ test('device login expiry, superseding cancellation, deactivate abort, and exter
   assert.equal(status1.changed, true)
   assert.equal(status1.auth.connected, true)
   assert.equal(status1.auth.userName, 'Bob')
+  assert.match(status1.auth.message, /Connected to Lark as Bob/)
+  await worker.request('lark.locale', { locale: 'zh' })
+  const cached = await worker.request('lark.snapshot', { cacheOnly: true })
+  assert.match(cached.auth.message, /已连接 Lark 账号 Bob/)
   const status2 = await worker.request('lark.auth.status')
   assert.equal(status2.changed, false)
 

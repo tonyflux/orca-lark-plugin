@@ -8,6 +8,7 @@ import type {
   LarkAuthState,
   LarkComment,
   LarkCompletionFilter,
+  LarkLocale,
   LarkMember,
   LarkSubtask,
   LarkTaskFilter,
@@ -17,6 +18,7 @@ import type {
 } from './protocol'
 
 export interface LarkClientOptions {
+  locale?: LarkLocale
   brand: 'lark' | 'feishu'
   cliPathSetting: string
   appIdSetting: string
@@ -211,6 +213,7 @@ function normalizeMember(raw: unknown, fallbackRole: LarkMember['role']): LarkMe
 export function normalizeLarkTask(
   raw: Record<string, unknown>,
   options: {
+    locale?: LarkLocale
     brand?: 'lark' | 'feishu'
     branchPrefix?: string
     source?: 'lark-cli' | 'openapi' | 'local'
@@ -244,7 +247,7 @@ export function normalizeLarkTask(
       ? raw.summary.trim()
       : typeof raw.title === 'string' && raw.title.trim()
         ? raw.title.trim()
-        : `Lark 任务 ${taskIdRaw}`
+        : `Lark ${taskIdRaw}`
   let description = typeof raw.description === 'string' ? raw.description : ''
   if (!description.trim() && raw.origin && typeof raw.origin === 'object') {
     const originObj = raw.origin as Record<string, unknown>
@@ -265,7 +268,7 @@ export function normalizeLarkTask(
       const hTitle = typeof hrefObj.title === 'string' ? hrefObj.title.trim() : ''
       const hUrl = typeof hrefObj.url === 'string' ? hrefObj.url.trim() : ''
       if (hUrl) {
-        description = `关联来源文档: ${hTitle ? `${hTitle} ` : ''}${hUrl}`
+        description = hTitle ? `${hTitle}: ${hUrl}` : hUrl
       }
     }
   }
@@ -309,6 +312,14 @@ export function normalizeLarkTask(
     for (const item of raw.assignees) {
       const m = normalizeMember(item, 'assignee')
       if (m) assignees.push(m)
+    }
+  }
+
+  if (raw.source === 'local') {
+    const me = options.locale === 'en' ? 'Me' : '我'
+    if (creator?.id === 'local') creator.name = me
+    for (const member of assignees) {
+      if (member.id === 'local') member.name = me
     }
   }
 
@@ -386,16 +397,23 @@ export function normalizeLarkTask(
           const id = typeof co.id === 'string' ? co.id : typeof co.cid === 'string' ? co.cid : ''
           const content = typeof co.content === 'string' ? co.content : ''
           if (!id || !content) return null
-          const creatorMember = normalizeMember(co.creator, 'creator')
-          return {
+          const name = typeof co.creatorName === 'string'
+            ? co.creatorName
+            : normalizeMember(co.creator, 'creator')?.name
+          const comment: LarkComment = {
             id,
             content,
-            creatorName:
-              typeof co.creatorName === 'string'
-                ? co.creatorName
-                : creatorMember?.name || 'Lark 用户',
+            creatorName: name ?? '',
             createdAtMs: parseTimestampMs(co.created_at ?? co.createdAtMs) ?? Date.now()
           }
+          if (co.creatorKind === 'self' || (raw.source === 'local' && !co.creatorKind && name === '我')) {
+            comment.creatorKind = 'self'
+            comment.creatorName = options.locale === 'en' ? 'Me' : '我'
+          } else if (co.creatorKind === 'unknown' || !name) {
+            comment.creatorKind = 'unknown'
+            comment.creatorName = options.locale === 'en' ? 'Lark user' : 'Lark 用户'
+          }
+          return comment
         })
         .filter((c): c is LarkComment => c !== null)
     : []
@@ -500,6 +518,36 @@ function readLocalLarkCliConfig(): {
   }
 }
 
+/** Derive display text from auth facts, including snapshots saved in another language. */
+export function localizeAuthState(
+  auth: Omit<LarkAuthState, 'message'>,
+  locale: LarkLocale = 'zh'
+): LarkAuthState {
+  const en = locale === 'en'
+  let message: string
+  if (auth.mode === 'local-only') {
+    message = en
+      ? 'Local mode. Paste a Lark link or create a task to start work. Connect to Lark to sync automatically.'
+      : '本地任务模式（可粘贴 Lark 链接/创建任务并启动工作区；连接 Lark 后可自动同步）'
+  } else if (auth.userTokenStatus === 'expired') {
+    message = en
+      ? `Your Lark session expired${auth.userName ? ` (${auth.userName})` : ''}. Sign in again or use local tasks and links.`
+      : `Lark 用户授权已过期 (${auth.userName || '未登录'})，请点击「登录 Lark 授权」刷新，或直接使用本地/链接任务`
+  } else if (auth.mode === 'openapi') {
+    message = en
+      ? 'Connected to Lark OpenAPI with a user access token'
+      : '已连接 Lark OpenAPI (个人访问令牌已就绪)'
+  } else if (auth.connected) {
+    const identity = auth.userName || auth.userOpenId || ''
+    message = en ? `Connected to Lark${identity ? ` as ${identity}` : ''}` : `已连接 Lark 账号 ${identity}`.trim()
+  } else {
+    message = en
+      ? 'Sign in to Lark to sync your tasks automatically.'
+      : '需要登录 Lark 用户授权以自动拉取个人任务列表'
+  }
+  return { ...auth, message }
+}
+
 /** Inspects `lark-cli auth status` and OpenAPI credentials to build `LarkAuthState`. */
 export async function checkLarkAuth(
   opts: LarkClientOptions,
@@ -510,23 +558,22 @@ export async function checkLarkAuth(
   const brand = localCfg.brand ?? opts.brand ?? 'lark'
 
   if (opts.userAccessToken?.trim()) {
-    return {
+    return localizeAuthState({
       mode: 'openapi',
       connected: true,
       cliInstalled: Boolean(cliBin),
       cliPath: cliBin,
       appId: opts.appIdSetting || localCfg.appId,
       brand,
-      userName: localCfg.userName || 'OpenAPI User',
+      userName: localCfg.userName || 'OpenAPI',
       userOpenId: localCfg.userOpenId,
       userTokenStatus: 'openapi-token',
       botReady: Boolean(opts.appIdSetting && opts.appSecret),
       missingScopes: [],
       consoleUrl: null,
       pendingVerificationUrl: pendingAuth?.verificationUrl ?? null,
-      pendingUserCode: pendingAuth?.userCode ?? null,
-      message: '已连接 Lark OpenAPI (个人访问令牌已就绪)'
-    }
+      pendingUserCode: pendingAuth?.userCode ?? null
+    }, opts.locale)
   }
 
   if (cliBin) {
@@ -561,7 +608,7 @@ export async function checkLarkAuth(
       const parsedBrand =
         parsed.brand === 'feishu' ? 'feishu' : parsed.brand === 'lark' ? 'lark' : brand
 
-      return {
+      return localizeAuthState({
         mode: 'lark-cli',
         connected: userAvailable,
         cliInstalled: true,
@@ -577,17 +624,12 @@ export async function checkLarkAuth(
           ? `https://open.${parsedBrand === 'feishu' ? 'feishu.cn' : 'larksuite.com'}/app/${appId}/auth`
           : null,
         pendingVerificationUrl: pendingAuth?.verificationUrl ?? null,
-        pendingUserCode: pendingAuth?.userCode ?? null,
-        message: userAvailable
-          ? `已连接 Lark 账号 ${userName || userOpenId || ''}`.trim()
-          : userTokenStatus === 'expired'
-            ? `Lark 用户授权已过期 (${userName || '未登录'})，请点击「登录 Lark 授权」刷新，或直接使用本地/链接任务`
-            : '需要登录 Lark 用户授权以自动拉取个人任务列表'
-      }
+        pendingUserCode: pendingAuth?.userCode ?? null
+      }, opts.locale)
     }
   }
 
-  return {
+  return localizeAuthState({
     mode: 'local-only',
     connected: false,
     cliInstalled: Boolean(cliBin),
@@ -601,9 +643,8 @@ export async function checkLarkAuth(
     missingScopes: [],
     consoleUrl: null,
     pendingVerificationUrl: pendingAuth?.verificationUrl ?? null,
-    pendingUserCode: pendingAuth?.userCode ?? null,
-    message: '本地任务模式（可粘贴 Lark 链接/创建任务并启动工作区；连接 Lark 后可自动同步）'
-  }
+    pendingUserCode: pendingAuth?.userCode ?? null
+  }, opts.locale)
 }
 
 export interface DeviceLoginCompletion {
@@ -650,7 +691,9 @@ export async function startLarkCliDeviceLogin(
       userCode: null,
       deviceCode: null,
       expiresInSec: null,
-      message: '未检测到 lark-cli，请在设置中配置路径或填入 Lark 个人访问令牌'
+      message: opts.locale === 'en'
+        ? 'lark-cli not found. Set its path or enter a Lark user access token in Settings.'
+        : '未检测到 lark-cli，请在设置中配置路径或填入 Lark 个人访问令牌'
     }
   }
   const args = ['auth', 'login', '--no-wait', '--json']
@@ -690,7 +733,7 @@ export async function startLarkCliDeviceLogin(
     const errMsg =
       (errObj && typeof errObj.message === 'string' ? errObj.message : null) ||
       res.stderr.trim() ||
-      '无法发起 Lark 设备登录'
+      (opts.locale === 'en' ? 'Could not start Lark device sign-in' : '无法发起 Lark 设备登录')
     return {
       ok: false,
       verificationUrl: null,
@@ -716,7 +759,9 @@ export async function startLarkCliDeviceLogin(
             await onCompleted({
               ok: false,
               expired: true,
-              message: 'Lark 授权已超时，请重新点击「一键登录 Lark」'
+              message: opts.locale === 'en'
+                ? 'Lark sign-in timed out. Sign in again.'
+                : 'Lark 授权已超时，请重新点击「一键登录 Lark」'
             })
             return
           }
@@ -733,7 +778,7 @@ export async function startLarkCliDeviceLogin(
           if (pollRes.ok) {
             await onCompleted({
               ok: true,
-              message: 'Lark 授权登录成功'
+              message: opts.locale === 'en' ? 'Signed in to Lark' : 'Lark 授权登录成功'
             })
             return
           }
@@ -745,7 +790,7 @@ export async function startLarkCliDeviceLogin(
           const errMsg =
             (errObj && typeof errObj.message === 'string' ? errObj.message : null) ||
             pollRes.stderr.trim() ||
-            'Lark 授权未完成'
+            (opts.locale === 'en' ? 'Lark sign-in was not completed' : 'Lark 授权未完成')
           const isPending =
             subtype === 'authorization_pending' ||
             subtype === 'slow_down' ||
@@ -761,7 +806,9 @@ export async function startLarkCliDeviceLogin(
           await onCompleted({
             ok: false,
             expired,
-            message: expired ? 'Lark 授权链接已过期，请重新登录' : errMsg
+            message: expired
+              ? opts.locale === 'en' ? 'The Lark sign-in link expired. Sign in again.' : 'Lark 授权链接已过期，请重新登录'
+              : errMsg
           })
           return
         }
@@ -773,7 +820,8 @@ export async function startLarkCliDeviceLogin(
         }
         await onCompleted({
           ok: false,
-          message: err instanceof Error ? err.message : 'Lark 授权状态检测失败'
+          message: err instanceof Error ? err.message
+            : opts.locale === 'en' ? 'Could not check Lark sign-in status' : 'Lark 授权状态检测失败'
         })
       }
     }
@@ -786,9 +834,11 @@ export async function startLarkCliDeviceLogin(
     userCode,
     deviceCode,
     expiresInSec,
-    message: userCode
-      ? `请在浏览器中打开授权链接并确认验证码 ${userCode}（完成后自动更新）`
-      : '请在浏览器中打开 Lark 授权链接完成登录（完成后自动更新）'
+    message: opts.locale === 'en'
+      ? `Open the Lark sign-in link in your browser${userCode ? ` and confirm code ${userCode}` : ''}. Your status will update automatically.`
+      : userCode
+        ? `请在浏览器中打开授权链接并确认验证码 ${userCode}（完成后自动更新）`
+        : '请在浏览器中打开 Lark 授权链接完成登录（完成后自动更新）'
   }
 }
 
@@ -800,7 +850,8 @@ async function callLarkOpenApi(
 ): Promise<{ ok: boolean; data: Record<string, unknown> | null; error?: string }> {
   const token = opts.userAccessToken?.trim()
   if (!token) {
-    return { ok: false, data: null, error: '未配置 Lark User Access Token' }
+    return { ok: false, data: null, error: opts.locale === 'en'
+      ? 'No Lark user access token configured' : '未配置 Lark User Access Token' }
   }
   const host = opts.brand === 'feishu' ? 'open.feishu.cn' : 'open.larksuite.com'
   const url = `https://${host}${path}`
@@ -818,7 +869,8 @@ async function callLarkOpenApi(
       return {
         ok: false,
         data: json,
-        error: typeof json.msg === 'string' ? json.msg : `Lark API error ${String(json.code)}`
+        error: typeof json.msg === 'string' ? json.msg
+          : `Lark API ${opts.locale === 'en' ? 'error' : '错误'} ${String(json.code)}`
       }
     }
     const data =
@@ -868,6 +920,7 @@ export async function fetchRemoteLarkTasks(
         const item = normalizeLarkTask(single.data.task as Record<string, unknown>, {
           brand: opts.brand,
           branchPrefix: opts.branchPrefix,
+          locale: opts.locale,
           source: 'openapi',
           tasklistMap: params.tasklistMap
         })
@@ -887,7 +940,8 @@ export async function fetchRemoteLarkTasks(
           }`
     const res = await callLarkOpenApi(opts, 'GET', endpoint)
     if (!res.ok) {
-      return { tasks: [], warning: res.error || '无法从 Lark OpenAPI 拉取任务' }
+      return { tasks: [], warning: res.error || (opts.locale === 'en'
+        ? 'Could not fetch tasks from Lark OpenAPI' : '无法从 Lark OpenAPI 拉取任务') }
     }
     const rawItems = extractTaskArrayFromCliPayload(res.data)
     const tasks = rawItems
@@ -895,6 +949,7 @@ export async function fetchRemoteLarkTasks(
         normalizeLarkTask(r, {
           brand: opts.brand,
           branchPrefix: opts.branchPrefix,
+          locale: opts.locale,
           source: 'openapi',
           tasklistMap: params.tasklistMap
         })
@@ -924,6 +979,7 @@ export async function fetchRemoteLarkTasks(
           normalizeLarkTask(r, {
             brand: opts.brand,
             branchPrefix: opts.branchPrefix,
+            locale: opts.locale,
             source: 'lark-cli',
             tasklistMap: params.tasklistMap
           })
@@ -1003,6 +1059,7 @@ export async function fetchRemoteLarkTasks(
       const item = normalizeLarkTask(r, {
         brand: opts.brand,
         branchPrefix: opts.branchPrefix,
+        locale: opts.locale,
         source: 'lark-cli',
         tasklistMap: params.tasklistMap
       })
@@ -1100,6 +1157,7 @@ export async function fetchRemoteTaskDetail(
         task: normalizeLarkTask(rawTask, {
           brand: opts.brand,
           branchPrefix: opts.branchPrefix,
+          locale: opts.locale,
           source: 'openapi',
           tasklistMap
         }),
@@ -1139,6 +1197,7 @@ export async function fetchRemoteTaskDetail(
     task: normalizeLarkTask(rawTask, {
       brand: opts.brand,
       branchPrefix: opts.branchPrefix,
+      locale: opts.locale,
       source: 'lark-cli',
       tasklistMap
     }),
@@ -1197,6 +1256,7 @@ export async function createLarkTask(
       const normalized = normalizeLarkTask(res.data.task as Record<string, unknown>, {
         brand: opts.brand,
         branchPrefix: opts.branchPrefix,
+        locale: opts.locale,
         source: 'openapi'
       })
       if (normalized) return { task: normalized, warning: null }
@@ -1219,6 +1279,7 @@ export async function createLarkTask(
       const normalized = normalizeLarkTask(first, {
         brand: opts.brand,
         branchPrefix: opts.branchPrefix,
+        locale: opts.locale,
         source: 'lark-cli'
       })
       if (normalized) return { task: normalized, warning: null }
@@ -1252,8 +1313,8 @@ export async function createLarkTask(
     updatedAtMs: now,
     completedAtMs: null,
     url,
-    creator: { id: 'local', name: '我', role: 'creator' },
-    assignees: [{ id: 'local', name: '我', role: 'assignee' }],
+    creator: { id: 'local', name: opts.locale === 'en' ? 'Me' : '我', role: 'creator' },
+    assignees: [{ id: 'local', name: opts.locale === 'en' ? 'Me' : '我', role: 'assignee' }],
     followers: [],
     tasklistGuids: input.tasklistGuid ? [input.tasklistGuid] : [],
     tasklistNames: [],
@@ -1268,7 +1329,7 @@ export async function createLarkTask(
   return {
     task,
     warning: extractedGuid
-      ? '已通过 Lark 任务 GUID/链接导入到本地任务列表'
+      ? opts.locale === 'en' ? 'Imported the Lark task to your local list' : '已通过 Lark 任务 GUID/链接导入到本地任务列表'
       : null
   }
 }
@@ -1313,7 +1374,9 @@ export async function updateRemoteLarkTask(
       `/open-apis/task/v2/tasks/${encodeURIComponent(input.taskGuid)}?user_id_type=open_id`,
       { task: taskPatch, update_fields: updateFields }
     )
-    return { warning: res.ok ? null : res.error ?? '远程更新 Lark 任务失败，已保存在本地缓存' }
+    return { warning: res.ok ? null : res.error ?? (opts.locale === 'en'
+      ? 'Could not update the task in Lark. Changes were saved locally.'
+      : '远程更新 Lark 任务失败，已保存在本地缓存') }
   }
 
   const cliBin = resolveLarkCliBinary(opts.cliPathSetting)
@@ -1325,7 +1388,9 @@ export async function updateRemoteLarkTask(
   }
   if (input.due) args.push('--due', input.due)
   const res = await runCliCommand(cliBin, args, 15000)
-  return { warning: res.ok ? null : 'Lark 远端同步未生效，已更新本地任务状态' }
+  return { warning: res.ok ? null : opts.locale === 'en'
+    ? 'Could not sync with Lark. The task was updated locally.'
+    : 'Lark 远端同步未生效，已更新本地任务状态' }
 }
 
 /** Completes or reopens a Lark task remotely. */
@@ -1353,7 +1418,9 @@ export async function toggleRemoteLarkTaskStatus(
   if (!cliBin) return { warning: null }
   const subcmd = completed ? '+complete' : '+reopen'
   const res = await runCliCommand(cliBin, ['task', subcmd, '--task-id', taskGuid], 15000)
-  return { warning: res.ok ? null : 'Lark 远端状态未同步，已在本地更新任务完成状态' }
+  return { warning: res.ok ? null : opts.locale === 'en'
+    ? 'Could not sync with Lark. The task status was updated locally.'
+    : 'Lark 远端状态未同步，已在本地更新任务完成状态' }
 }
 
 /** Adds a subtask remotely if connected. */
@@ -1434,7 +1501,8 @@ export async function createRemoteLarkComment(
   const fallback: LarkComment = {
     id: `c-${Date.now().toString(36)}`,
     content,
-    creatorName: '我',
+    creatorKind: 'self',
+    creatorName: opts.locale === 'en' ? 'Me' : '我',
     createdAtMs: Date.now()
   }
   if (taskGuid.startsWith('lark-local-')) {
@@ -1451,10 +1519,8 @@ export async function createRemoteLarkComment(
       const co = res.data.comment as Record<string, unknown>
       return {
         comment: {
-          id: typeof co.id === 'string' ? co.id : fallback.id,
-          content,
-          creatorName: '我',
-          createdAtMs: Date.now()
+          ...fallback,
+          id: typeof co.id === 'string' ? co.id : fallback.id
         },
         warning: null
       }
@@ -1473,7 +1539,9 @@ export async function createRemoteLarkComment(
     }
   }
 
-  return { comment: fallback, warning: '评论已保存到本地任务记录（Lark 远端未同步）' }
+  return { comment: fallback, warning: opts.locale === 'en'
+    ? 'Comment saved locally. Could not sync it to Lark.'
+    : '评论已保存到本地任务记录（Lark 远端未同步）' }
 }
 
 /** Queries `orca repo list --json` to list registered Git/folder projects for new worktree creation. */
@@ -1517,6 +1585,7 @@ export async function listOrcaRepos(): Promise<OrcaRepoTarget[]> {
 
 /** Runs `orca worktree create` to create a dedicated Git worktree and start the selected agent with prompt. */
 export async function createOrcaWorktreeForTask(params: {
+  locale?: LarkLocale
   name: string
   repoId?: string | null
   agent: string
@@ -1562,7 +1631,7 @@ export async function createOrcaWorktreeForTask(params: {
     const errMsg =
       (errObj && typeof errObj.message === 'string' ? errObj.message : null) ||
       res.stderr.trim() ||
-      '创建 Orca 工作树失败'
+      (params.locale === 'en' ? 'Could not create the Orca worktree' : '创建 Orca 工作树失败')
     return {
       ok: false,
       workspaceId: null,
@@ -1629,7 +1698,8 @@ export async function createOrcaWorktreeForTask(params: {
 
 /** Opens a `lark://` or `feishu://` deeplink directly in the local LarkSuite / Feishu desktop client. */
 export async function openLarkDeepLink(
-  deeplink: string
+  deeplink: string,
+  locale: LarkLocale = 'zh'
 ): Promise<{ ok: boolean; error?: string }> {
   if (activeCliRunner) {
     const res = await activeCliRunner('open', [deeplink], 5000)
@@ -1640,6 +1710,6 @@ export async function openLarkDeepLink(
   if (res.ok) return { ok: true }
   return {
     ok: false,
-    error: res.stderr.trim() || '无法拉起本地 Lark 客户端'
+    error: res.stderr.trim() || (locale === 'en' ? 'Could not open the Lark app' : '无法拉起本地 Lark 客户端')
   }
 }

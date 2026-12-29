@@ -15,6 +15,7 @@ import {
   getLarkCliConfigDir,
   isCliRunnerMockedForTest,
   listOrcaRepos,
+  localizeAuthState,
   normalizeLarkTask,
   openLarkDeepLink,
   startLarkCliDeviceLogin,
@@ -27,12 +28,14 @@ import {
   buildSuggestedBranchName,
   DEFAULT_CUSTOM_TEMPLATE,
   extractLarkGuid,
+  formatLarkTaskContext,
   renderTaskPrompt
 } from './prompts'
 import type {
   ActiveWorkspaceContext,
   LarkAuthState,
   LarkCompletionFilter,
+  LarkLocale,
   LarkStateSnapshot,
   LarkTaskFilter,
   LarkTaskItem,
@@ -48,6 +51,7 @@ import type {
 const STORAGE_TASKS_KEY = 'lark.tasks.cache.v2'
 const STORAGE_QUERY_INDEX_KEY = 'lark.query.index.v2'
 const STORAGE_AUTH_CACHE_KEY = 'lark.auth.cache.v2'
+const STORAGE_LOCALE_KEY = 'lark.locale.v1'
 const STORAGE_REPOS_CACHE_KEY = 'lark.repos.cache.v2'
 const STORAGE_LINKS_KEY = 'lark.workspace.links.v1'
 const STORAGE_TEMPLATE_KEY = 'lark.prompt.template.v1'
@@ -63,33 +67,6 @@ interface StoredWorkspaceLink {
 
 type StoredLinksMap = Record<string, StoredWorkspaceLink[]>
 
-async function loadClientOptions(orca: OrcaWorkerApi): Promise<LarkClientOptions> {
-  const settings = await orca.settings.get()
-  const brand = settings.larkBrand === 'feishu' ? 'feishu' : 'lark'
-  const cliPathSetting = typeof settings.larkCliPath === 'string' ? settings.larkCliPath : ''
-  const appIdSetting = typeof settings.appId === 'string' ? settings.appId : ''
-  const branchPrefix =
-    typeof settings.branchPrefix === 'string' && settings.branchPrefix.trim()
-      ? settings.branchPrefix.trim()
-      : 'lark-'
-  let appSecret: string | null = null
-  let userAccessToken: string | null = null
-  try {
-    appSecret = await orca.secrets.get(SECRET_APP_SECRET_KEY)
-    userAccessToken = await orca.secrets.get(SECRET_USER_TOKEN_KEY)
-  } catch {
-    // Keyring may be unavailable in some test environments
-  }
-  return {
-    brand,
-    cliPathSetting,
-    appIdSetting,
-    appSecret,
-    userAccessToken,
-    branchPrefix
-  }
-}
-
 async function readStoredTasks(
   orca: OrcaWorkerApi,
   opts: LarkClientOptions
@@ -99,10 +76,7 @@ async function readStoredTasks(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result
   for (const [guid, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!value || typeof value !== 'object') continue
-    const item = normalizeLarkTask(value as Record<string, unknown>, {
-      brand: opts.brand,
-      branchPrefix: opts.branchPrefix
-    })
+    const item = normalizeLarkTask(value as Record<string, unknown>, opts)
     if (item) {
       result[guid] = item
     }
@@ -240,7 +214,14 @@ export function deactivate(): void {
   activeCleanups.clear()
 }
 
-export default function activate(orca: OrcaWorkerApi): void {
+export default async function activate(orca: OrcaWorkerApi): Promise<void> {
+  const [savedLocale, language] = await Promise.all([
+    orca.storage.get(STORAGE_LOCALE_KEY),
+    orca.settings.get('language')
+  ])
+  let locale: LarkLocale = language === 'en' || language === 'zh'
+    ? language
+    : savedLocale === 'en' ? 'en' : 'zh'
   const agentsByWorkspace = new Map<string, LinkedWorkspaceAgent[]>()
   let cachedTasklists: LarkTasklistSummary[] = []
   let pendingDeviceAuth: {
@@ -265,6 +246,40 @@ export default function activate(orca: OrcaWorkerApi): void {
   let lastWarning: string | null = null
   const lastFetchTimeByQuery = new Map<string, number>()
   const queryResultGuids = new Map<string, Set<string>>()
+
+  function setLocale(next: LarkLocale): void {
+    if (next !== locale) lastWarning = null
+    locale = next
+  }
+
+  async function loadClientOptions(): Promise<LarkClientOptions> {
+    const settings = await orca.settings.get()
+    const brand = settings.larkBrand === 'feishu' ? 'feishu' : 'lark'
+    const cliPathSetting = typeof settings.larkCliPath === 'string' ? settings.larkCliPath : ''
+    const appIdSetting = typeof settings.appId === 'string' ? settings.appId : ''
+    const branchPrefix =
+      typeof settings.branchPrefix === 'string' && settings.branchPrefix.trim()
+        ? settings.branchPrefix.trim()
+        : 'lark-'
+    let appSecret: string | null = null
+    let userAccessToken: string | null = null
+    try {
+      appSecret = await orca.secrets.get(SECRET_APP_SECRET_KEY)
+      userAccessToken = await orca.secrets.get(SECRET_USER_TOKEN_KEY)
+    } catch {
+      // Keyring may be unavailable in some test environments
+    }
+    return {
+      // Device login can finish after the panel switches languages.
+      get locale() { return locale },
+      brand,
+      cliPathSetting,
+      appIdSetting,
+      appSecret,
+      userAccessToken,
+      branchPrefix
+    }
+  }
 
   function clearPendingDeviceAuth(abortPoller = false): void {
     pendingDeviceAuth = {
@@ -337,7 +352,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   ): Promise<{ auth: LarkAuthState; changed: boolean }> {
     if (!authCheckInFlight) {
       authCheckInFlight = (async () => {
-        const opts = await loadClientOptions(orca)
+        const opts = await loadClientOptions()
         const res = await reconcileAuthState(opts)
         if (res.changed && notifyOnChange) {
           await notifyPanels(reasonWhenChanged, {
@@ -399,6 +414,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   const settingsSub = orca.settings.onDidChange?.((change) => {
+    if (change.key === 'language') {
+      void orca.settings.get('language').then((value) => {
+        if (value === 'zh' || value === 'en') setLocale(value)
+      })
+    }
     if (
       change.key === 'larkCliPath' ||
       change.key === 'larkBrand' ||
@@ -419,17 +439,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function updateStatusBar(tasks: LarkTaskItem[]): Promise<void> {
     const openCount = tasks.filter((t) => !t.completed).length
     const activeLinked = tasks.filter((t) => t.linkedWorkspaces.length > 0 && !t.completed).length
-    const text =
-      activeLinked > 0
-        ? `Lark ${openCount} 待办 · ${activeLinked} 进行中`
-        : `Lark ${openCount} 待办`
+    const open = locale === 'en' ? 'open' : '待办'
+    const active = locale === 'en' ? 'in progress' : '进行中'
+    const text = `Lark ${openCount} ${open}` + (activeLinked ? ` · ${activeLinked} ${active}` : '')
     try {
       await orca.host.call('statusBar.update', {
         id: 'lark-tasks-status',
         text,
         icon: 'layers',
         tone: activeLinked > 0 ? 'accent' : 'neutral',
-        tooltip: `Lark 任务：${openCount} 项待办，${activeLinked} 项已关联工作区`,
+        tooltip: locale === 'en'
+          ? `Lark Tasks: ${openCount} open, ${activeLinked} linked to workspaces`
+          : `Lark 任务：${openCount} 项待办，${activeLinked} 项已关联工作区`,
         visible: true
       })
     } catch {
@@ -510,7 +531,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     },
     signal?: AbortSignal
   ): Promise<LarkStateSnapshot> {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const settings = await orca.settings.get()
     const defaultAgent =
       typeof settings.defaultAgent === 'string' && settings.defaultAgent
@@ -546,7 +567,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       ])
       auth =
         rawAuth && typeof rawAuth === 'object' && !Array.isArray(rawAuth)
-          ? (rawAuth as unknown as LarkAuthState)
+          ? localizeAuthState(rawAuth as unknown as LarkAuthState, locale)
           : {
               mode: 'lark-cli',
               connected: false,
@@ -562,7 +583,7 @@ export default function activate(orca: OrcaWorkerApi): void {
               consoleUrl: null,
               pendingVerificationUrl: null,
               pendingUserCode: null,
-              message: '正在检查 Lark 登录状态...'
+              message: locale === 'en' ? 'Checking Lark sign-in status...' : '正在检查 Lark 登录状态...'
             }
       repos = Array.isArray(rawRepos) ? (rawRepos as unknown as OrcaRepoTarget[]) : []
     } else {
@@ -619,14 +640,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (remoteRes.authExpired) {
         const refreshedAuth = await checkLarkAuth(opts, getActivePendingAuth())
         auth = refreshedAuth.connected
-          ? {
-              ...refreshedAuth,
-              connected: false,
-              userTokenStatus: 'expired',
-              message:
-                remoteRes.warning ||
-                'Lark 用户授权已过期，请点击「一键登录 Lark」重新授权'
-            }
+          ? localizeAuthState({ ...refreshedAuth, connected: false, userTokenStatus: 'expired' }, locale)
           : refreshedAuth
         lastAuthIdentityFingerprint = authIdentityFingerprint(auth)
         await orca.storage.set(STORAGE_AUTH_CACHE_KEY, auth as unknown as JsonValue)
@@ -768,10 +782,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   // Panel handlers
+  orca.panels.handle('lark.locale', async (input) => {
+    if (input?.locale !== 'en' && input?.locale !== 'zh') {
+      throw new Error(locale === 'en' ? 'Unsupported language' : '不支持的语言')
+    }
+    setLocale(input.locale)
+    await orca.storage.set(STORAGE_LOCALE_KEY, locale)
+    return { ok: true as const }
+  })
+
   orca.panels.handle('lark.snapshot', async (input, { signal }) => buildSnapshot(input, signal))
 
   orca.panels.handle('lark.task.detail', async ({ taskGuid, refreshRemote }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const [storedTasks, linksMap, hostState] = await Promise.all([
       readStoredTasks(orca, opts),
       readStoredLinks(orca),
@@ -807,7 +830,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.task.create', async (input) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const auth = await checkLarkAuth(opts, getActivePendingAuth())
     const created = await createLarkTask(opts, {
       summary: input.summary,
@@ -839,11 +862,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.task.update', async (input) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const storedTasks = await readStoredTasks(orca, opts)
     const existing = storedTasks[input.taskGuid]
     if (!existing) {
-      throw new Error(`未找到任务 ${input.taskGuid}`)
+      throw new Error(locale === 'en' ? `Task not found: ${input.taskGuid}` : `未找到任务 ${input.taskGuid}`)
     }
     const remoteRes = await updateRemoteLarkTask(opts, input)
     const dueMs =
@@ -885,25 +908,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { task: enriched, warning: remoteRes.warning }
   })
   orca.panels.handle('lark.task.openInClient', async ({ taskGuid, url, taskId }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const deeplink = buildLarkDeepLink(taskGuid, url, opts.brand, taskId)
-    const res = await openLarkDeepLink(deeplink)
+    const res = await openLarkDeepLink(deeplink, locale)
     return {
       ok: res.ok,
       deeplink,
       message: res.ok
-        ? '已拉起 Lark 客户端打开任务详情'
-        : res.error || '拉起 Lark 客户端失败'
+        ? locale === 'en' ? 'Opened the task in Lark' : '已拉起 Lark 客户端打开任务详情'
+        : res.error || (locale === 'en' ? 'Could not open Lark' : '拉起 Lark 客户端失败')
     }
   })
 
 
   orca.panels.handle('lark.task.toggleStatus', async ({ taskGuid, completed }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const storedTasks = await readStoredTasks(orca, opts)
     const existing = storedTasks[taskGuid]
     if (!existing) {
-      throw new Error(`未找到任务 ${taskGuid}`)
+      throw new Error(locale === 'en' ? `Task not found: ${taskGuid}` : `未找到任务 ${taskGuid}`)
     }
     const remoteRes = await toggleRemoteLarkTaskStatus(opts, taskGuid, completed)
     const now = Date.now()
@@ -935,11 +958,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.task.addSubtask', async ({ taskGuid, summary }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const storedTasks = await readStoredTasks(orca, opts)
     const existing = storedTasks[taskGuid]
     if (!existing) {
-      throw new Error(`未找到任务 ${taskGuid}`)
+      throw new Error(locale === 'en' ? `Task not found: ${taskGuid}` : `未找到任务 ${taskGuid}`)
     }
     const remoteRes = await createRemoteLarkSubtask(opts, taskGuid, summary.trim())
     const nextSubtasks = [...(existing.subtasks ?? []), remoteRes.subtask]
@@ -969,11 +992,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.task.addComment', async ({ taskGuid, content }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const storedTasks = await readStoredTasks(orca, opts)
     const existing = storedTasks[taskGuid]
     if (!existing) {
-      throw new Error(`未找到任务 ${taskGuid}`)
+      throw new Error(locale === 'en' ? `Task not found: ${taskGuid}` : `未找到任务 ${taskGuid}`)
     }
     const remoteRes = await createRemoteLarkComment(opts, taskGuid, content.trim())
     const nextComments = [...(existing.comments ?? []), remoteRes.comment]
@@ -1002,7 +1025,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.task.deleteLocal', async ({ taskGuid }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const storedTasks = await readStoredTasks(orca, opts)
     delete storedTasks[taskGuid]
     await writeStoredTasks(orca, storedTasks)
@@ -1016,9 +1039,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function executeStartWork(input: StartWorkInput): Promise<StartWorkResult> {
     if (input.mode !== 'workspace-agent' && input.mode !== 'worktree') {
-      throw new Error('不支持的启动方式')
+      throw new Error(locale === 'en' ? 'Unsupported launch mode' : '不支持的启动方式')
     }
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const [storedTasks, linksMap] = await Promise.all([
       readStoredTasks(orca, opts),
       readStoredLinks(orca)
@@ -1028,9 +1051,12 @@ export default function activate(orca: OrcaWorkerApi): void {
       input.branchName.trim() ||
       (task ? buildSuggestedBranchName(task, opts.branchPrefix) : `${opts.branchPrefix}task`)
     const worktreeName = input.worktreeName?.trim() || branchName
-    const prompt =
-      input.prompt.trim() ||
-      (task ? renderTaskPrompt('implementation', task) : '')
+    let prompt = input.prompt.trim()
+    if (!prompt && task) {
+      prompt = locale === 'en'
+        ? `Implement the following Lark task. Review the task and relevant code, make a concise plan, then implement and verify the changes.\n\n${formatLarkTaskContext(task)}`
+        : renderTaskPrompt('implementation', task)
+    }
 
     if (input.mode === 'workspace-agent') {
       const targetWsId = input.workspaceId
@@ -1042,7 +1068,9 @@ export default function activate(orca: OrcaWorkerApi): void {
           worktreePath: null,
           branchName,
           agentHandle: null,
-          message: '未找到目标工作区，请先选择一个工作区或使用「新建工作树」',
+          message: locale === 'en'
+            ? 'Select a workspace or create a new worktree first.'
+            : '未找到目标工作区，请先选择一个工作区或使用「新建工作树」',
           task
         }
       }
@@ -1088,13 +1116,18 @@ export default function activate(orca: OrcaWorkerApi): void {
           refreshedHost.workspaces.find((w) => w.id === targetWsId)?.path ?? null,
         branchName,
         agentHandle: launchRes.terminalId,
-        message: `已在工作区启动 ${input.agent} 并注入 Lark 任务上下文`,
+        message: locale === 'en'
+          ? `Started ${input.agent} in the workspace with the Lark task context`
+          : `已在工作区启动 ${input.agent} 并注入 Lark 任务上下文`,
         task: enriched
       }
     }
 
-    const comment = task ? `Lark ${task.taskId}: ${task.summary.slice(0, 80)}` : 'Lark Task'
+    const comment = task
+      ? `Lark ${task.taskId}: ${task.summary.slice(0, 80)}`
+      : locale === 'en' ? 'Lark Task' : 'Lark 任务'
     const wtRes = await createOrcaWorktreeForTask({
+      locale,
       name: worktreeName,
       repoId: input.repoId,
       agent: input.agent || 'codex',
@@ -1111,7 +1144,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         worktreePath: null,
         branchName,
         agentHandle: null,
-        message: wtRes.error || '创建工作树失败',
+        message: wtRes.error || (locale === 'en' ? 'Could not create the worktree' : '创建工作树失败'),
         task
       }
     }
@@ -1150,7 +1183,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     try {
       await orca.host.call('notifications.show', {
-        title: 'Lark 任务工作区已就绪',
+        title: locale === 'en' ? 'Lark task workspace ready' : 'Lark 任务工作区已就绪',
         body: `${worktreeName} (${input.agent})`
       })
     } catch {
@@ -1165,7 +1198,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       worktreePath: wtRes.worktreePath,
       branchName: wtRes.branchName ?? branchName,
       agentHandle: wtRes.agentHandle,
-      message: `已创建工作树 ${worktreeName} 并启动 ${input.agent}`,
+      message: locale === 'en'
+        ? `Created worktree ${worktreeName} and started ${input.agent}`
+        : `已创建工作树 ${worktreeName} 并启动 ${input.agent}`,
       task: enriched
     }
   }
@@ -1178,7 +1213,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.work.linkWorkspace', async ({ taskGuid, workspaceId }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const [storedTasks, linksMap, hostState] = await Promise.all([
       readStoredTasks(orca, opts),
       readStoredLinks(orca),
@@ -1207,7 +1242,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('lark.work.unlinkWorkspace', async ({ taskGuid, workspaceId }) => {
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const [storedTasks, linksMap, hostState] = await Promise.all([
       readStoredTasks(orca, opts),
       readStoredLinks(orca),
@@ -1243,7 +1278,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('lark.auth.startDeviceLogin', async (input) => {
     ensureLarkCliConfigWatcher()
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const currentAuth = await checkLarkAuth(opts)
     lastAuthIdentityFingerprint = authIdentityFingerprint(currentAuth)
 
@@ -1269,7 +1304,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           activeLoginAbort = null
         }
         clearPendingDeviceAuth(false)
-        const freshOpts = await loadClientOptions(orca)
+        const freshOpts = await loadClientOptions()
         const freshAuth = await checkLarkAuth(freshOpts)
         completionState.auth = freshAuth
         lastAuthIdentityFingerprint = authIdentityFingerprint(freshAuth)
@@ -1280,13 +1315,15 @@ export default function activate(orca: OrcaWorkerApi): void {
           await notifyPanels('auth.completed', {
             auth: freshAuth,
             message: freshAuth.connected
-              ? freshAuth.message || 'Lark 授权登录成功'
-              : 'Lark 授权已完成，正在更新状态'
+              ? freshAuth.message
+              : locale === 'en' ? 'Signed in to Lark. Updating status...' : 'Lark 授权已完成，正在更新状态'
           })
         } else {
           await notifyPanels(completion.expired ? 'auth.expired' : 'auth.failed', {
             auth: freshAuth,
-            message: completion.message || 'Lark 授权未完成，请重试'
+            message: completion.message || (locale === 'en'
+              ? 'Lark sign-in was not completed. Try again.'
+              : 'Lark 授权未完成，请重试')
           })
         }
       },
@@ -1352,13 +1389,15 @@ export default function activate(orca: OrcaWorkerApi): void {
         await orca.secrets.delete(SECRET_USER_TOKEN_KEY)
       }
     }
-    const opts = await loadClientOptions(orca)
+    const opts = await loadClientOptions()
     const { auth } = await reconcileAuthState(opts)
     if (auth.connected) {
       clearPendingDeviceAuth(true)
     }
     invalidateRemoteTaskCache()
-    const message = auth.connected ? 'Lark 凭证已保存并连接成功' : 'Lark 连接配置已更新'
+    const message = auth.connected
+      ? locale === 'en' ? 'Credentials saved. Connected to Lark.' : 'Lark 凭证已保存并连接成功'
+      : locale === 'en' ? 'Lark connection settings updated' : 'Lark 连接配置已更新'
     await notifyPanels('auth.updated', { auth, message })
     return {
       auth,
@@ -1370,20 +1409,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('lark-tasks.refresh', async () => {
     const snap = await buildSnapshot({ forceRefresh: true })
     await notifyPanels('command.refresh')
-    return `Lark 任务已刷新：共 ${snap.tasks.length} 项任务`
+    return locale === 'en'
+      ? `Lark Tasks refreshed: ${snap.tasks.length} ${snap.tasks.length === 1 ? 'task' : 'tasks'}`
+      : `Lark 任务已刷新：共 ${snap.tasks.length} 项任务`
   })
 
   orca.commands.register('lark-tasks.start-selected', async () => {
     const snap = await buildSnapshot()
     const firstOpen = snap.tasks.find((t) => !t.completed)
     if (!firstOpen) {
-      return '暂无可启动的 Lark 任务，请先在「Lark 任务」面板中添加或同步任务'
+      return locale === 'en'
+        ? 'No open tasks. Add or sync a task in the Lark Tasks panel first.'
+        : '暂无可启动的 Lark 任务，请先在「Lark 任务」面板中添加或同步任务'
     }
     const res = await executeStartWork({
       taskGuid: firstOpen.guid,
       mode: 'worktree',
       agent: snap.defaultAgent,
-      prompt: renderTaskPrompt('implementation', firstOpen, '', snap.customPromptTemplate),
+      prompt: '',
       branchName: firstOpen.suggestedBranch,
       worktreeName: firstOpen.suggestedBranch,
       repoId: null,

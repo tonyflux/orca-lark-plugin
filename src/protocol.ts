@@ -1,4 +1,5 @@
 // Panel <-> Worker typed contract for Lark Tasks plugin (strict JsonValue: null instead of undefined).
+export type LarkLocale = 'zh' | 'en'
 export type LarkTaskFilter = 'assigned' | 'related' | 'linked' | 'tasklists' | 'done'
 export type LarkCompletionFilter = 'incomplete' | 'all' | 'completed'
 export type PromptTemplateId = 'implementation' | 'bug' | 'test-plan' | 'pr-summary' | 'custom'
@@ -21,6 +22,7 @@ export interface LarkComment {
   id: string
   content: string
   creatorName: string
+  creatorKind?: 'self' | 'unknown'
   createdAtMs: number
 }
 
@@ -154,6 +156,10 @@ export interface StartWorkResult {
 
 declare module 'orca' {
   interface PluginRequests {
+    'lark.locale': {
+      input: { locale: LarkLocale }
+      output: { ok: true }
+    }
     'lark.snapshot': {
       input:
         | {
