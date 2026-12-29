@@ -1,0 +1,2114 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lark 任务</title>
+    <style>
+      :root {
+        --bg: var(--orca-background, #131417);
+        --fg: var(--orca-foreground, #e8eaed);
+        --card: var(--orca-card, rgba(255, 255, 255, 0.035));
+        --card-hover: rgba(255, 255, 255, 0.065);
+        --muted: var(--orca-muted, rgba(255, 255, 255, 0.06));
+        --muted-fg: var(--orca-muted-foreground, #8b929e);
+        --border: var(--orca-border, rgba(255, 255, 255, 0.08));
+        --primary: var(--orca-primary, #eab308);
+        --primary-fg: var(--orca-primary-foreground, #141414);
+        --radius: 8px;
+      }
+
+      html.light {
+        --card: rgba(0, 0, 0, 0.025);
+        --card-hover: rgba(0, 0, 0, 0.055);
+        --muted: rgba(0, 0, 0, 0.05);
+        --border: rgba(0, 0, 0, 0.09);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow-x: hidden;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      ::-webkit-scrollbar {
+        width: 5px;
+        height: 0px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(140, 148, 164, 0.25);
+        border-radius: 999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(140, 148, 164, 0.45);
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 12px 18px;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+
+      /* Header */
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .brand-logo {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        background: linear-gradient(135deg, #14b8a6 0%, #2563eb 100%);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        flex-shrink: 0;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+      }
+      .brand-title {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .status-pill.connected {
+        background: rgba(16, 185, 129, 0.14);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.28);
+      }
+      .status-pill.expired {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border: 1px solid rgba(245, 158, 11, 0.28);
+      }
+      .status-pill.local {
+        background: var(--muted);
+        color: var(--muted-fg);
+        border: 1px solid var(--border);
+      }
+      .status-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+
+      /* Buttons */
+      button {
+        font-family: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        border: none;
+        background: none;
+        color: inherit;
+        padding: 0;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        transition: all 0.14s ease;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--fg);
+      }
+      .btn:hover:not(:disabled) {
+        background: var(--card-hover);
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+      .btn.primary {
+        background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+        color: #ffffff;
+        border-color: rgba(56, 189, 248, 0.35);
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+      }
+      .btn.primary:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+      .btn.success {
+        background: rgba(16, 185, 129, 0.16);
+        color: #34d399;
+        border-color: rgba(16, 185, 129, 0.35);
+      }
+      .btn.success:hover:not(:disabled) {
+        background: rgba(16, 185, 129, 0.24);
+      }
+      .btn.lark {
+        background: rgba(14, 165, 233, 0.13);
+        color: #38bdf8;
+        border-color: rgba(14, 165, 233, 0.3);
+      }
+      .btn.lark:hover:not(:disabled) {
+        background: rgba(14, 165, 233, 0.22);
+      }
+      .btn.full {
+        width: 100%;
+        height: 32px;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .icon-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted-fg);
+        border: 1px solid transparent;
+        transition: all 0.14s ease;
+        flex-shrink: 0;
+      }
+      .icon-btn:hover:not(:disabled) {
+        color: var(--fg);
+        background: var(--muted);
+        border-color: var(--border);
+      }
+      .icon-btn.active {
+        color: #38bdf8;
+        background: rgba(14, 165, 233, 0.14);
+        border-color: rgba(14, 165, 233, 0.3);
+      }
+
+      @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes shimmer {
+        0% { background-position: -200% 0; }
+        100% { background-position: 200% 0; }
+      }
+      @keyframes pulseOp {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+      .spin svg {
+        animation: spin 0.9s linear infinite;
+      }
+      .sync-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        color: #38bdf8;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(14, 165, 233, 0.25);
+        animation: pulseOp 1.4s ease-in-out infinite;
+      }
+      .sync-bar {
+        height: 2px;
+        width: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent 0%, #38bdf8 50%, transparent 100%);
+        background-size: 200% 100%;
+        animation: shimmer 1.2s linear infinite;
+        margin-top: -4px;
+        margin-bottom: -2px;
+      }
+      .skeleton-row {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) 56px;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--card);
+        border: 1px solid var(--border);
+      }
+      .sk-box {
+        background: linear-gradient(90deg, var(--muted) 25%, rgba(255,255,255,0.09) 50%, var(--muted) 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.4s ease-in-out infinite;
+        border-radius: 6px;
+      }
+      /* Tabs (2 core views: Assigned to me & Linked Workspaces) */
+      .tabs-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        padding: 3px;
+        border-radius: 8px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+      }
+      .tab-btn {
+        height: 26px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted-fg);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        white-space: nowrap;
+        transition: all 0.14s ease;
+      }
+      .tab-btn:hover {
+        color: var(--fg);
+      }
+      .tab-btn.active {
+        background: var(--bg);
+        color: var(--fg);
+        font-weight: 600;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      }
+      .tab-count {
+        font-size: 10px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: rgba(14, 165, 233, 0.2);
+        color: #38bdf8;
+      }
+
+      /* Filter & Search Row */
+      .search-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 86px;
+        gap: 6px;
+        align-items: center;
+      }
+      .search-box {
+        position: relative;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+      }
+      .search-icon {
+        position: absolute;
+        left: 9px;
+        color: var(--muted-fg);
+        pointer-events: none;
+        display: flex;
+      }
+      input[type="text"],
+      input[type="search"],
+      input[type="password"],
+      textarea {
+        width: 100%;
+        min-width: 0;
+        background: var(--card);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 5px 9px;
+        font-family: inherit;
+        font-size: 12px;
+        outline: none;
+        transition: border-color 0.14s ease;
+      }
+      .search-box input {
+        padding-left: 28px;
+        height: 30px;
+      }
+      input:focus,
+      textarea:focus {
+        border-color: #38bdf8;
+      }
+
+      /* Custom Select Dropdown & Popover Menu (Replaces native OS <select>) */
+      .c-select {
+        position: relative;
+        width: 100%;
+        min-width: 0;
+      }
+      .c-select-btn {
+        width: 100%;
+        height: 30px;
+        padding: 0 8px 0 10px;
+        border-radius: 7px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        color: var(--fg);
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-width: 0;
+        transition: border-color 0.14s ease, background 0.14s ease;
+      }
+      .c-select-btn:hover {
+        background: var(--card-hover);
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+      .c-select.open .c-select-btn {
+        border-color: #38bdf8;
+        background: var(--card-hover);
+      }
+      .c-select-label {
+        min-width: 0;
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-align: left;
+      }
+      .c-select-arrow {
+        display: inline-flex;
+        color: var(--muted-fg);
+        flex-shrink: 0;
+        transition: transform 0.15s ease;
+      }
+      .c-select.open .c-select-arrow {
+        transform: rotate(180deg);
+        color: #38bdf8;
+      }
+      .c-select-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        min-width: 100%;
+        max-width: 260px;
+        max-height: 220px;
+        overflow-y: auto;
+        z-index: 200;
+        background: #1b1d24;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 4px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      html.light .c-select-menu {
+        background: #ffffff;
+        border-color: rgba(0, 0, 0, 0.12);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      }
+      .c-select-item {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        color: var(--fg);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+        white-space: nowrap;
+        transition: background 0.12s ease;
+      }
+      .c-select-item:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      html.light .c-select-item:hover {
+        background: rgba(0, 0, 0, 0.05);
+      }
+      .c-select-item.selected {
+        background: rgba(14, 165, 233, 0.15);
+        color: #38bdf8;
+        font-weight: 500;
+      }
+
+      /* Task List Rows — Strict 3-Column Grid */
+      .task-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+      }
+      .task-row {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease;
+        width: 100%;
+        min-width: 0;
+      }
+      .task-row:hover {
+        background: var(--card-hover);
+        border-color: rgba(255, 255, 255, 0.15);
+      }
+      .task-row.linked {
+        border-color: rgba(6, 182, 212, 0.35);
+        background: linear-gradient(90deg, rgba(6, 182, 212, 0.08) 0%, var(--card) 100%);
+      }
+
+      /* Left Colorful Category Icon Badge (Single clean squircle, no nested borders!) */
+      .cat-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .cat-icon.rose {
+        background: rgba(244, 63, 94, 0.15);
+        color: #fb7185;
+      }
+      .cat-icon.blue {
+        background: rgba(59, 130, 246, 0.16);
+        color: #60a5fa;
+      }
+      .cat-icon.emerald {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34d399;
+      }
+      .cat-icon.amber {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fbbf24;
+      }
+      .cat-icon.violet {
+        background: rgba(168, 85, 247, 0.16);
+        color: #c084fc;
+      }
+      .cat-icon.cyan {
+        background: rgba(6, 182, 212, 0.18);
+        color: #22d3ee;
+      }
+
+      /* Task Center Content */
+      .task-body {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .task-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--fg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .task-row.done .task-title {
+        text-decoration: line-through;
+        color: var(--muted-fg);
+      }
+      .task-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--muted-fg);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .task-id {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10.5px;
+        color: var(--muted-fg);
+      }
+      .mini-tag {
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 500;
+      }
+      .mini-tag.rose {
+        background: rgba(244, 63, 94, 0.14);
+        color: #fb7185;
+      }
+      .mini-tag.blue {
+        background: rgba(59, 130, 246, 0.14);
+        color: #60a5fa;
+      }
+      .mini-tag.emerald {
+        background: rgba(16, 185, 129, 0.14);
+        color: #34d399;
+      }
+      .mini-tag.amber {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+      }
+      .mini-tag.violet {
+        background: rgba(168, 85, 247, 0.14);
+        color: #c084fc;
+      }
+      .mini-tag.cyan {
+        background: rgba(6, 182, 212, 0.16);
+        color: #22d3ee;
+      }
+
+      /* Right Action Buttons on Each Row */
+      .row-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .act-pill {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.14s ease;
+      }
+      .act-pill.rocket {
+        background: rgba(59, 130, 246, 0.14);
+        color: #60a5fa;
+      }
+      .act-pill.rocket:hover {
+        background: #2563eb;
+        color: #fff;
+      }
+      .act-pill.play {
+        background: rgba(6, 182, 212, 0.18);
+        color: #22d3ee;
+      }
+      .act-pill.play:hover {
+        background: #0891b2;
+        color: #fff;
+      }
+      .act-pill.lark {
+        color: var(--muted-fg);
+      }
+      .act-pill.lark:hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+
+      /* Cards & Panels */
+      .card {
+        border-radius: 9px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .card.accent-border {
+        border-color: rgba(6, 182, 212, 0.35);
+      }
+      .card-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--fg);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .field-label {
+        font-size: 11px;
+        color: var(--muted-fg);
+        font-weight: 500;
+      }
+
+      .banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 7px;
+        font-size: 12px;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(14, 165, 233, 0.28);
+        color: #38bdf8;
+      }
+      .banner.success {
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.28);
+        color: #34d399;
+      }
+      .banner.danger {
+        background: rgba(244, 63, 94, 0.12);
+        border-color: rgba(244, 63, 94, 0.28);
+        color: #fb7185;
+      }
+      .pending-auth-box {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: rgba(14, 165, 233, 0.1);
+        border: 1px solid rgba(14, 165, 233, 0.3);
+      }
+      .pending-auth-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--muted);
+        color: var(--fg);
+      }
+
+      .detail-desc {
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--fg);
+        opacity: 0.92;
+        white-space: pre-wrap;
+        word-break: break-word;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: var(--muted);
+      }
+
+      .ws-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 7px;
+        background: var(--muted);
+        border: 1px solid rgba(6, 182, 212, 0.28);
+        min-width: 0;
+      }
+
+      details {
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        padding: 7px 10px;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted-fg);
+        user-select: none;
+      }
+      summary:hover {
+        color: var(--fg);
+      }
+      .prompt-preview {
+        margin-top: 8px;
+        padding: 8px;
+        border-radius: 6px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 160px;
+        overflow-y: auto;
+        color: var(--muted-fg);
+      }
+      .empty-box {
+        padding: 28px 14px;
+        text-align: center;
+        color: var(--muted-fg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="app"></div>
+    <script>
+      const ICONS = {
+        larkLogo: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
+        bug: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>`,
+        code: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+        chart: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>`,
+        cloud: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
+        bulb: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>`,
+        branch: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`,
+        check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+        rocket: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
+        play: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>`,
+        external: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`,
+        search: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+        plus: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+        settings: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+        refresh: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`,
+        edit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`
+      }
+
+      const state = {
+        snap: null,
+        loading: true,
+        busy: null,
+        banner: null,
+        filter: 'assigned',
+        completion: 'incomplete',
+        query: '',
+        tasklistGuid: '',
+        selectedTaskGuid: null,
+        showCreate: false,
+        showConnect: false,
+        editingTask: false,
+        startMode: 'worktree',
+        agent: 'codex',
+        repoId: '',
+        workspaceId: '',
+        branchName: '',
+        parentWorktree: 'none',
+        templateId: 'implementation',
+        extraPrompt: '',
+        newSummary: '',
+        newUrl: '',
+        newDesc: '',
+        newDue: '',
+        editSummary: '',
+        editDesc: '',
+        editDue: '',
+        subtaskDraft: '',
+        commentDraft: '',
+        authBrand: 'lark',
+        authToken: ''
+      }
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+
+      function cleanTitle(s) {
+        return (
+          String(s ?? '')
+            .replace(/\*\*+/g, '')
+            .replace(/\[(?:图片|卡片消息|FoldedHands|Typing)\]/gi, '')
+            .replace(/<at[^>]*>.*?<\/at>/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim() || '未命名任务'
+        )
+      }
+
+      function shortDate(ms) {
+        if (!ms) return ''
+        const d = new Date(ms)
+        const mm = String(d.getMonth() + 1).padStart(2, '0')
+        const dd = String(d.getDate()).padStart(2, '0')
+        return `${mm}-${dd}`
+      }
+
+      function classifyTask(t) {
+        if (t.completed) {
+          return { color: 'emerald', icon: ICONS.check, tag: '已完成' }
+        }
+        if (t.linkedWorkspaces && t.linkedWorkspaces.length > 0) {
+          return { color: 'cyan', icon: ICONS.branch, tag: '工作树' }
+        }
+        const text = `${t.summary || ''} ${t.description || ''}`
+        if (/故障|卡在|失败|报错|异常|bug|invalid|排查|慢|丢了|问题/i.test(text)) {
+          return { color: 'rose', icon: ICONS.bug, tag: '缺陷排查' }
+        }
+        if (/gitlab|github|proto|接口|cli|sdk|api|gcid|代码|实现|逻辑/i.test(text)) {
+          return { color: 'blue', icon: ICONS.code, tag: '代码研发' }
+        }
+        if (/数据|统计|人数|订单|收益|分成|金额|cpa|cps|上报|日志/i.test(text)) {
+          return { color: 'emerald', icon: ICONS.chart, tag: '数据统计' }
+        }
+        if (/证书|域名|服务器|rds|pod|监控|es|ip|轮转|配置|部署/i.test(text)) {
+          return { color: 'amber', icon: ICONS.cloud, tag: '运维配置' }
+        }
+        return { color: 'violet', icon: ICONS.bulb, tag: '需求优化' }
+      }
+
+      const SWR_STORAGE_PREFIX = 'lark.swr.snap.v2:'
+      const CHEVRON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`
+      const lastFetchedAtByQuery = new Map()
+      let loadedQueryKey = null
+      let activeAbortController = null
+      let activeRequestForceRefresh = false
+      let syncIndicatorTimer = null
+      let activeSyncSeq = 0
+      let pendingAuthPollTimer = null
+      let lastFocusAuthCheckAt = 0
+      let authCheckInFlight = false
+
+      function currentBaseQueryKey() {
+        return `assigned|${state.completion}|${(state.query || '').trim()}`
+      }
+
+      function authIdentitySignature(auth) {
+        if (!auth) return ''
+        return [
+          auth.mode || '',
+          auth.connected ? '1' : '0',
+          auth.userTokenStatus || '',
+          auth.brand || '',
+          auth.appId || '',
+          auth.userOpenId || '',
+          auth.userName || '',
+          auth.botReady ? '1' : '0'
+        ].join('|')
+      }
+
+      function authFullSignature(auth) {
+        if (!auth) return ''
+        return [
+          authIdentitySignature(auth),
+          auth.pendingVerificationUrl || '',
+          auth.pendingUserCode || ''
+        ].join('|')
+      }
+
+      function readLocalSwrCache(qk) {
+        try {
+          const raw = localStorage.getItem(SWR_STORAGE_PREFIX + qk)
+          return raw ? JSON.parse(raw) : null
+        } catch {
+          return null
+        }
+      }
+
+      function writeLocalSwrCache(qk, snap) {
+        try {
+          localStorage.setItem(SWR_STORAGE_PREFIX + qk, JSON.stringify(snap))
+        } catch {}
+      }
+
+      function renderCustomSelect(id, currentVal, options) {
+        const isOpen = state.openDropdownId === id
+        const currentOpt = options.find((o) => o.value === currentVal) || options[0] || { value: '', label: '请选择' }
+        return `
+          <div class="c-select ${isOpen ? 'open' : ''}" data-cselect="${esc(id)}">
+            <button type="button" class="c-select-btn" data-cselect-trigger="${esc(id)}">
+              <span class="c-select-label">${esc(currentOpt.label)}</span>
+              <span class="c-select-arrow">${CHEVRON_SVG}</span>
+            </button>
+            ${
+              isOpen
+                ? `
+                  <div class="c-select-menu">
+                    ${options
+                      .map(
+                        (opt) => `
+                          <button
+                            type="button"
+                            class="c-select-item ${opt.value === currentOpt.value ? 'selected' : ''}"
+                            data-cselect-opt="${esc(id)}"
+                            data-value="${esc(opt.value)}"
+                          >
+                            <span style="overflow:hidden;text-overflow:ellipsis;">${esc(opt.label)}</span>
+                            ${opt.value === currentOpt.value ? `<span style="flex-shrink:0;display:inline-flex;">${ICONS.check}</span>` : ''}
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
+          </div>
+        `
+      }
+
+      function syncPendingAuthPolling() {
+        const hasPending = Boolean(state.snap?.auth?.pendingVerificationUrl)
+        if (hasPending) {
+          if (!pendingAuthPollTimer) {
+            pendingAuthPollTimer = setInterval(() => {
+              if (document.visibilityState === 'hidden') return
+              void checkAuthStatus({ trigger: 'pending' })
+            }, 4000)
+          }
+        } else if (pendingAuthPollTimer) {
+          clearInterval(pendingAuthPollTimer)
+          pendingAuthPollTimer = null
+        }
+      }
+
+      function applySnapshotToState(snap) {
+        if (!snap) return
+        state.snap = snap
+        state.authBrand = snap.auth?.brand || 'lark'
+        if (!state.agent && snap.defaultAgent) state.agent = snap.defaultAgent
+        if (!state.repoId && snap.repos && snap.repos.length > 0) {
+          const gitRepo = snap.repos.find((r) => r.kind === 'git') || snap.repos[0]
+          state.repoId = gitRepo.id
+        }
+        if (!state.workspaceId && snap.workspaces && snap.workspaces.length > 0) {
+          state.workspaceId = snap.workspaces[0].id
+        }
+        syncPendingAuthPolling()
+      }
+
+      function applyIncomingAuth(nextAuth, opts = {}) {
+        if (!nextAuth) return
+        const prevAuth = state.snap?.auth || null
+        const prevConnected = Boolean(prevAuth?.connected)
+        const prevPending = Boolean(prevAuth?.pendingVerificationUrl)
+        if (state.snap) {
+          state.snap = { ...state.snap, auth: nextAuth }
+          writeLocalSwrCache(currentBaseQueryKey(), state.snap)
+        }
+        state.authBrand = nextAuth.brand || 'lark'
+
+        const reason = opts.reason || ''
+        if (reason === 'auth.completed' || (!prevConnected && nextAuth.connected)) {
+          state.banner = {
+            tone: 'success',
+            text: opts.message || nextAuth.message || 'Lark 授权登录成功'
+          }
+        } else if (reason === 'auth.failed' || reason === 'auth.expired') {
+          state.banner = {
+            tone: 'danger',
+            text: opts.message || 'Lark 授权未完成，请重试'
+          }
+        } else if (reason === 'auth.changed' && prevConnected && !nextAuth.connected) {
+          state.banner = {
+            tone: 'info',
+            text: opts.message || nextAuth.message || 'Lark 登录状态已更新'
+          }
+        } else if (prevPending && !nextAuth.pendingVerificationUrl && nextAuth.connected) {
+          state.banner = {
+            tone: 'success',
+            text: opts.message || nextAuth.message || 'Lark 授权登录成功'
+          }
+        }
+
+        syncPendingAuthPolling()
+        render()
+      }
+
+      async function checkAuthStatus(options = {}) {
+        const { manual = false, trigger = 'focus' } = options
+        if (authCheckInFlight) return
+        if (!manual) {
+          if (!state.snap || state.busy === 'login') return
+          if (trigger === 'focus') {
+            const now = Date.now()
+            const needsAuth =
+              !state.snap.auth?.connected || Boolean(state.snap.auth?.pendingVerificationUrl)
+            const minGapMs = needsAuth ? 2500 : 30000
+            if (now - lastFocusAuthCheckAt < minGapMs) return
+            lastFocusAuthCheckAt = now
+          }
+        }
+
+        authCheckInFlight = true
+        if (manual) {
+          state.busy = 'auth-check'
+          render()
+        }
+        try {
+          const res = await orca.plugin.request('lark.auth.status', { notify: false })
+          const prevAuth = state.snap?.auth || null
+          const identityChanged =
+            Boolean(res.changed) ||
+            (prevAuth ? authIdentitySignature(prevAuth) !== authIdentitySignature(res.auth) : true)
+          const fullChanged =
+            identityChanged ||
+            (prevAuth ? authFullSignature(prevAuth) !== authFullSignature(res.auth) : true)
+
+          if (fullChanged) {
+            applyIncomingAuth(res.auth, {
+              reason: identityChanged
+                ? res.auth.connected
+                  ? 'auth.completed'
+                  : 'auth.changed'
+                : ''
+            })
+            if (identityChanged) {
+              lastFetchedAtByQuery.clear()
+              void loadSnapshot({
+                forceRefresh: Boolean(res.auth.connected),
+                bypassClientCache: true
+              })
+            }
+          } else if (manual) {
+            state.banner = {
+              tone: res.auth.connected ? 'success' : 'info',
+              text: res.auth.connected
+                ? res.auth.message || 'Lark 账号已连接'
+                : '尚未检测到授权完成，请在浏览器确认后稍候或重试'
+            }
+            if (res.auth.connected) {
+              void loadSnapshot({ forceRefresh: true, bypassClientCache: true })
+            }
+          }
+        } catch (err) {
+          if (manual) {
+            state.banner = {
+              tone: 'danger',
+              text: err?.message || '检查 Lark 登录状态失败'
+            }
+          }
+        } finally {
+          authCheckInFlight = false
+          if (manual && state.busy === 'auth-check') {
+            state.busy = null
+          }
+          render()
+        }
+      }
+
+      async function loadSnapshot(options = false) {
+        const normalized =
+          typeof options === 'boolean'
+            ? { forceRefresh: options, bypassClientCache: options }
+            : {
+                forceRefresh: Boolean(options?.forceRefresh),
+                bypassClientCache: Boolean(options?.bypassClientCache || options?.forceRefresh)
+              }
+        const qk = currentBaseQueryKey()
+        const lastAt = lastFetchedAtByQuery.get(qk) || 0
+
+        // Step 1: Immediately render cached snapshot from localStorage only on cold start or query switch
+        const localCached = readLocalSwrCache(qk)
+        if (localCached) {
+          if (!state.snap || loadedQueryKey !== qk) {
+            applySnapshotToState(localCached)
+            loadedQueryKey = qk
+            state.loading = false
+            render()
+          }
+          // Skip remote re-fetch only when neither forced nor bypassed (e.g. switching back to a fresh filter)
+          if (!normalized.forceRefresh && !normalized.bypassClientCache && Date.now() - lastAt < 60000) {
+            return
+          }
+        }
+
+        // Preserve an in-flight forceRefresh if a non-forced event arrives right behind it
+        const effectiveForceRefresh =
+          normalized.forceRefresh || Boolean(activeAbortController && activeRequestForceRefresh)
+
+        // Cancel any previous in-flight request before starting a new one
+        if (activeAbortController) {
+          activeAbortController.abort()
+        }
+        const controller = new AbortController()
+        activeAbortController = controller
+        activeRequestForceRefresh = effectiveForceRefresh
+        const seq = ++activeSyncSeq
+
+        clearTimeout(syncIndicatorTimer)
+        if (!localCached && !state.snap) {
+          state.loading = true
+          state.syncing = true
+          render()
+        } else if (effectiveForceRefresh) {
+          state.syncing = true
+          render()
+        } else {
+          // Debounce the syncing badge by 160ms so fast responses never flicker
+          syncIndicatorTimer = setTimeout(() => {
+            if (seq === activeSyncSeq) {
+              state.syncing = true
+              render()
+            }
+          }, 160)
+        }
+
+        if (!localCached && !state.snap) {
+          try {
+            const workerCached = await orca.plugin.request(
+              'lark.snapshot',
+              {
+                filter: 'assigned',
+                completion: state.completion,
+                query: state.query,
+                tasklistGuid: null,
+                forceRefresh: false,
+                cacheOnly: true
+              },
+              { signal: controller.signal }
+            )
+            if (seq === activeSyncSeq && workerCached && workerCached.tasks?.length > 0) {
+              applySnapshotToState(workerCached)
+              loadedQueryKey = qk
+              writeLocalSwrCache(qk, workerCached)
+              state.loading = false
+              render()
+            }
+          } catch {}
+        }
+
+        // Step 2: Asynchronously fetch fresh data from Lark and update cache + UI
+        try {
+          const prevConnected = Boolean(state.snap?.auth?.connected)
+          const prevPending = Boolean(state.snap?.auth?.pendingVerificationUrl)
+          const freshSnap = await orca.plugin.request(
+            'lark.snapshot',
+            {
+              filter: 'assigned',
+              completion: state.completion,
+              query: state.query,
+              tasklistGuid: null,
+              forceRefresh: effectiveForceRefresh,
+              cacheOnly: false
+            },
+            { signal: controller.signal }
+          )
+          if (seq !== activeSyncSeq || controller.signal.aborted) return
+          applySnapshotToState(freshSnap)
+          loadedQueryKey = qk
+          writeLocalSwrCache(qk, freshSnap)
+          lastFetchedAtByQuery.set(qk, Date.now())
+          if (
+            (!prevConnected || prevPending) &&
+            freshSnap.auth?.connected &&
+            !freshSnap.auth?.pendingVerificationUrl &&
+            state.banner?.tone === 'info'
+          ) {
+            state.banner = {
+              tone: 'success',
+              text: freshSnap.auth.message || 'Lark 账号已连接'
+            }
+          }
+        } catch (err) {
+          if (seq !== activeSyncSeq || controller.signal.aborted) return
+          if (err && err.code !== 'cancelled') {
+            state.banner = { tone: 'danger', text: err.message || '加载 Lark 任务失败' }
+          }
+        } finally {
+          if (seq === activeSyncSeq) {
+            activeAbortController = null
+            activeRequestForceRefresh = false
+            if (syncIndicatorTimer) {
+              clearTimeout(syncIndicatorTimer)
+              syncIndicatorTimer = null
+            }
+            state.loading = false
+            state.syncing = false
+            render()
+          }
+        }
+      }
+
+      async function openTaskDetail(guid) {
+        state.selectedTaskGuid = guid
+        state.editingTask = false
+        state.openDropdownId = null
+        const found = state.snap?.tasks?.find((t) => t.guid === guid)
+        if (found) {
+          state.branchName = found.suggestedBranch || ''
+          state.editSummary = found.summary
+          state.editDesc = found.description || ''
+        }
+        render()
+        if (!guid) {
+          state.syncingDetail = false
+          return
+        }
+        try {
+          const res = await orca.plugin.request('lark.task.detail', {
+            taskGuid: guid,
+            refreshRemote: Boolean(state.snap?.auth?.connected && found?.source !== 'local')
+          })
+          if (res.task && state.snap) {
+            state.snap.tasks = state.snap.tasks.map((t) =>
+              t.guid === res.task.guid ? res.task : t
+            )
+            writeLocalSwrCache(currentBaseQueryKey(), state.snap)
+            state.branchName = res.task.suggestedBranch || state.branchName
+            state.editSummary = res.task.summary
+            state.editDesc = res.task.description || ''
+          }
+        } catch {
+          // Keep cached detail
+        } finally {
+          state.syncingDetail = false
+          render()
+        }
+      }
+
+      async function openInLark(task, ev) {
+        if (ev) ev.stopPropagation()
+        try {
+          const res = await orca.plugin.request('lark.task.openInClient', {
+            taskGuid: task.guid,
+            url: task.url || null,
+            taskId: task.taskId || null
+          })
+          if (!res.ok) {
+            state.banner = { tone: 'danger', text: res.message }
+            render()
+          }
+        } catch (err) {
+          state.banner = { tone: 'danger', text: err.message || '拉起 Lark 客户端失败' }
+          render()
+        }
+      }
+
+      async function quickAction(task, ev) {
+        if (ev) ev.stopPropagation()
+        if (task.linkedWorkspaces && task.linkedWorkspaces.length > 0) {
+          await orca.plugin.request('lark.work.openWorkspace', {
+            workspaceId: task.linkedWorkspaces[0].workspaceId
+          })
+        } else {
+          await openTaskDetail(task.guid)
+        }
+      }
+
+      async function startWork(task) {
+        state.busy = 'start'
+        render()
+        try {
+          const prompt = `请处理并实现以下 Lark 任务。先阅读任务背景与相关代码，制定简洁可靠的修改方案并完成实现与验证。\n\nTask ID: ${task.taskId}\nGUID: ${task.guid}\nSummary: ${task.summary}\nURL: ${task.url}\n\n### Description\n${task.description || '(No additional description)'}${state.extraPrompt ? `\n\n### Extra Instructions\n${state.extraPrompt}` : ''}`
+          const res = await orca.plugin.request('lark.work.start', {
+            taskGuid: task.guid,
+            mode: state.startMode,
+            agent: state.agent || 'codex',
+            prompt,
+            branchName: state.branchName || task.suggestedBranch,
+            worktreeName: state.branchName || task.suggestedBranch,
+            repoId: state.repoId || null,
+            workspaceId: state.workspaceId || null,
+            parentWorktree: state.parentWorktree
+          })
+          state.banner = { tone: res.ok ? 'success' : 'danger', text: res.message }
+          await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+        } catch (err) {
+          state.banner = { tone: 'danger', text: err.message || '启动工作区失败' }
+        } finally {
+          state.busy = null
+          render()
+        }
+      }
+
+      async function toggleComplete(task) {
+        state.busy = 'status'
+        render()
+        try {
+          await orca.plugin.request('lark.task.toggleStatus', {
+            taskGuid: task.guid,
+            completed: !task.completed
+          })
+          state.banner = {
+            tone: 'success',
+            text: !task.completed ? '已标记任务为完成' : '已重新打开任务'
+          }
+          await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+        } catch (err) {
+          state.banner = { tone: 'danger', text: err.message || '更新状态失败' }
+        } finally {
+          state.busy = null
+          render()
+        }
+      }
+
+      async function createNewTask() {
+        if (!state.newSummary.trim() && !state.newUrl.trim()) {
+          state.banner = { tone: 'danger', text: '请输入任务标题或粘贴 Lark 链接' }
+          render()
+          return
+        }
+        state.busy = 'create'
+        render()
+        try {
+          const res = await orca.plugin.request('lark.task.create', {
+            summary: state.newSummary.trim() || `Lark 任务 ${state.newUrl.slice(-6)}`,
+            description: state.newDesc.trim() || null,
+            due: state.newDue.trim() || null,
+            tasklistGuid: state.tasklistGuid || null,
+            assignToMe: true,
+            urlOrGuid: state.newUrl.trim() || null
+          })
+          state.newSummary = ''
+          state.newUrl = ''
+          state.newDesc = ''
+          state.newDue = ''
+          state.showCreate = false
+          state.banner = { tone: 'success', text: `已添加任务「${cleanTitle(res.task.summary).slice(0, 20)}」` }
+          await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+          await openTaskDetail(res.task.guid)
+        } catch (err) {
+          state.banner = { tone: 'danger', text: err.message || '创建任务失败' }
+        } finally {
+          state.busy = null
+          render()
+        }
+      }
+
+      async function openVerificationUrl(url) {
+        if (!url || !orca.shell) return false
+        try {
+          const openRes = await orca.shell.openExternal(url)
+          return Boolean(openRes?.opened)
+        } catch {
+          return false
+        }
+      }
+
+      async function triggerLogin() {
+        state.busy = 'login'
+        render()
+        try {
+          const res = await orca.plugin.request('lark.auth.startDeviceLogin', { scope: null })
+          state.banner = { tone: res.ok ? 'info' : 'danger', text: res.message }
+          if (res.auth && state.snap) {
+            state.snap = { ...state.snap, auth: res.auth }
+            writeLocalSwrCache(currentBaseQueryKey(), state.snap)
+            syncPendingAuthPolling()
+          }
+          render()
+          if (res.ok && res.verificationUrl) {
+            const opened = await openVerificationUrl(res.verificationUrl)
+            if (!opened) {
+              state.banner = {
+                tone: 'info',
+                text: res.userCode
+                  ? `请点击下方「打开授权页面」并确认验证码 ${res.userCode}（完成后自动更新）`
+                  : '请点击下方「打开授权页面」完成登录（完成后自动更新）'
+              }
+            }
+          }
+          if (!state.snap || (res.auth?.connected && !res.auth?.pendingVerificationUrl)) {
+            await loadSnapshot({
+              forceRefresh: Boolean(res.auth?.connected),
+              bypassClientCache: true
+            })
+          }
+        } catch (err) {
+          state.banner = { tone: 'danger', text: err?.message || '启动 Lark 授权失败' }
+        } finally {
+          state.busy = null
+          render()
+        }
+      }
+
+      function renderPendingAuthBox(auth) {
+        if (!auth?.pendingVerificationUrl) return ''
+        return `
+          <div class="pending-auth-box">
+            <div class="card-title">
+              <span style="color:#38bdf8;">等待浏览器确认 Lark 授权</span>
+              <span class="sync-pill">自动检测中</span>
+            </div>
+            ${
+              auth.pendingUserCode
+                ? `<div style="font-size:11.5px;color:var(--muted-fg);">设备验证码：<span class="pending-auth-code">${esc(auth.pendingUserCode)}</span></div>`
+                : ''
+            }
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button class="btn primary btn-open-auth-url">${ICONS.external} 打开授权页面</button>
+              <button class="btn btn-check-auth-now" ${state.busy === 'auth-check' ? 'disabled' : ''}>
+                ${ICONS.refresh} ${state.busy === 'auth-check' ? '检查中...' : '立即检查状态'}
+              </button>
+            </div>
+          </div>
+        `
+      }
+
+      function render() {
+        const root = document.getElementById('app')
+        const snap = state.snap
+        const allTasks = snap?.tasks || []
+        const linkedCount = allTasks.filter((t) => t.linkedWorkspaces && t.linkedWorkspaces.length > 0).length
+        const tasks =
+          state.filter === 'linked'
+            ? allTasks.filter((t) => t.linkedWorkspaces && t.linkedWorkspaces.length > 0)
+            : allTasks
+        const selectedTask = state.selectedTaskGuid
+          ? allTasks.find((t) => t.guid === state.selectedTaskGuid)
+          : null
+
+        const pillClass = snap?.auth?.connected
+          ? 'connected'
+          : snap?.auth?.userTokenStatus === 'expired'
+            ? 'expired'
+            : 'local'
+        const pillText = snap?.auth?.connected
+          ? snap.auth.userName || '已连接'
+          : snap?.auth?.userTokenStatus === 'expired'
+            ? '待授权'
+            : '本地'
+
+        let html = `
+          <div class="header">
+            <div class="header-left">
+              <span class="brand-logo">${ICONS.larkLogo}</span>
+              <span class="brand-title">Lark 任务</span>
+              ${snap ? `<span class="status-pill ${pillClass}"><span class="status-dot"></span>${esc(pillText)}</span>` : ''}
+              ${(state.syncing || state.syncingDetail) ? `<span class="sync-pill">同步中…</span>` : ''}
+            </div>
+            <div class="header-actions">
+              <button class="btn" id="btn-toggle-create">${ICONS.plus} 新建</button>
+              <button class="icon-btn ${state.showConnect ? 'active' : ''}" id="btn-toggle-connect" title="Lark 连接与授权设置">${ICONS.settings}</button>
+              <button class="icon-btn ${(state.syncing || state.loading) ? 'spin' : ''}" id="btn-refresh" title="同步最新 Lark 任务">${ICONS.refresh}</button>
+            </div>
+          </div>
+        `
+
+        if (state.banner) {
+          html += `
+            <div class="banner ${esc(state.banner.tone)}">
+              <span>${esc(state.banner.text)}</span>
+              <button class="btn" id="btn-close-banner" style="height:22px;padding:0 6px;">关闭</button>
+            </div>
+          `
+        }
+
+        if (!snap?.auth?.connected && snap && !state.showConnect) {
+          const expiredTitle = snap.auth.userName
+            ? `Lark 授权已过期 (${esc(snap.auth.userName)})`
+            : 'Lark 授权已过期'
+          html += `
+            <div class="card" style="border-color:rgba(245,158,11,0.35);">
+              <div class="card-title">
+                <span style="color:#fbbf24;">${snap.auth.userTokenStatus === 'expired' ? expiredTitle : '未连接 Lark 账号'}</span>
+                <button class="btn primary" id="btn-login-lark" ${state.busy === 'login' ? 'disabled' : ''}>${state.busy === 'login' ? '正在请求...' : '一键登录 Lark'}</button>
+              </div>
+              <div style="font-size:11.5px;color:var(--muted-fg);">${esc(snap.auth.message)}</div>
+              ${renderPendingAuthBox(snap.auth)}
+            </div>
+          `
+        } else if (snap?.auth?.connected && snap.auth.pendingVerificationUrl && !state.showConnect) {
+          html += renderPendingAuthBox(snap.auth)
+        }
+
+        if (state.showConnect && snap) {
+          const isConn = Boolean(snap.auth.connected)
+          html += `
+            <div class="card">
+              <div class="card-title">
+                <span>Lark 账号与连接设置</span>
+                <button class="btn ${isConn ? '' : 'primary'}" id="btn-login-lark" ${state.busy === 'login' ? 'disabled' : ''}>
+                  ${state.busy === 'login' ? '正在请求...' : isConn ? '重新授权 / 切换账号' : '一键登录 Lark'}
+                </button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--muted-fg);">
+                <span class="mini-tag ${isConn ? 'emerald' : 'amber'}">${isConn ? '● 已连接' : '● 未连接'}</span>
+                <span>账号: <strong style="color:var(--fg);">${esc(snap.auth.userName || '未登录')}</strong></span>
+                ${snap.auth.appId ? `<span>· App: <code>${esc(snap.auth.appId)}</code></span>` : ''}
+              </div>
+              ${renderPendingAuthBox(snap.auth)}
+              <div class="field">
+                <span class="field-label">Lark 域名区域</span>
+                ${renderCustomSelect('auth-brand', state.authBrand, [
+                  { value: 'lark', label: 'Lark 国际版 (larksuite.com)' },
+                  { value: 'feishu', label: 'Lark 中国区 (feishu.cn)' }
+                ])}
+              </div>
+              <div class="field">
+                <span class="field-label">个人访问令牌 (可选，留空默认使用 lark-cli)</span>
+                <input type="password" id="inp-auth-token" placeholder="u-xxxxxxxx" value="${esc(state.authToken)}" />
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:6px;">
+                <button class="btn" id="btn-save-creds">${state.busy === 'creds' ? '保存中...' : '保存设置'}</button>
+                <button class="btn" id="btn-close-connect">收起</button>
+              </div>
+            </div>
+          `
+        }
+
+        if (state.showCreate) {
+          html += `
+            <div class="card">
+              <div class="card-title">新建或粘贴链接导入 Lark 任务</div>
+              <div class="field">
+                <span class="field-label">任务标题</span>
+                <input type="text" id="inp-new-summary" placeholder="例如：修复任务列表刷新问题" value="${esc(state.newSummary)}" />
+              </div>
+              <div class="field">
+                <span class="field-label">Lark 任务链接或 GUID (可选)</span>
+                <input type="text" id="inp-new-url" placeholder="https://applink.larksuite.com/client/todo/detail?guid=..." value="${esc(state.newUrl)}" />
+              </div>
+              <div class="field">
+                <span class="field-label">任务描述 (可选)</span>
+                <textarea id="inp-new-desc" rows="2" placeholder="补充背景或验收标准...">${esc(state.newDesc)}</textarea>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn primary" id="btn-submit-create">${state.busy === 'create' ? '保存中...' : '保存并打开'}</button>
+                <button class="btn" id="btn-cancel-create">取消</button>
+              </div>
+            </div>
+          `
+        }
+
+        if (selectedTask && snap) {
+          const cat = classifyTask(selectedTask)
+          const clean = cleanTitle(selectedTask.summary)
+          const descText = (selectedTask.description || '').replace(/^\s*\[卡片消息\]\s*/i, '').trim()
+
+          html += `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <button class="btn" id="btn-back">← 返回列表</button>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="btn lark" id="btn-open-lark">${ICONS.external} 在 Lark 中打开</button>
+                <button class="btn success" id="btn-toggle-status">${ICONS.check} ${selectedTask.completed ? '重开' : '完成'}</button>
+                <button class="icon-btn ${state.editingTask ? 'active' : ''}" id="btn-edit-task" title="编辑任务标题与描述">${ICONS.edit}</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="task-id">${esc(selectedTask.taskId)}</span>
+                  <span class="mini-tag ${cat.color}">${esc(cat.tag)}</span>
+                </div>
+                <span style="font-size:11px;color:var(--muted-fg);">创建于 ${shortDate(selectedTask.createdAtMs)}</span>
+              </div>
+              ${
+                state.editingTask
+                  ? `
+                    <div class="field">
+                      <span class="field-label">任务标题</span>
+                      <input type="text" id="inp-edit-summary" value="${esc(state.editSummary)}" />
+                    </div>
+                    <div class="field">
+                      <span class="field-label">任务描述</span>
+                      <textarea id="inp-edit-desc" rows="3">${esc(state.editDesc)}</textarea>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn primary" id="btn-save-edit">保存修改</button>
+                      <button class="btn" id="btn-cancel-edit">取消</button>
+                    </div>
+                  `
+                  : `
+                    <div style="font-size:13.5px;font-weight:600;line-height:1.45;word-break:break-word;">${esc(clean)}</div>
+                    ${descText ? `<div class="detail-desc">${esc(descText)}</div>` : ''}
+                  `
+              }
+            </div>
+          `
+
+          if (selectedTask.linkedWorkspaces && selectedTask.linkedWorkspaces.length > 0) {
+            html += `<div class="card accent-border"><div class="card-title" style="color:#22d3ee;">已关联的 Orca 工作区 (${selectedTask.linkedWorkspaces.length})</div>`
+            for (const ws of selectedTask.linkedWorkspaces) {
+              html += `
+                <div class="ws-item">
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ws.name)}</div>
+                    <div style="font-size:11px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ws.branch || ws.path)}</div>
+                  </div>
+                  <button class="btn lark btn-open-ws" data-ws="${esc(ws.workspaceId)}">${ICONS.play} 打开工作区</button>
+                </div>
+              `
+            }
+            html += `</div>`
+          }
+
+          const repoOptions = (snap.repos || []).map((r) => ({
+            value: r.id,
+            label: `${r.name} (${r.kind === 'folder' ? '目录' : 'Git'})`
+          }))
+          const wsOptions = (snap.workspaces || []).map((w) => ({
+            value: w.id,
+            label: w.name
+          }))
+          const agentOptions = ['codex', 'claude', 'omp', 'pi', 'grok', 'opencode'].map((a) => ({
+            value: a,
+            label: a.toUpperCase()
+          }))
+
+          html += `
+            <div class="card">
+              <div class="card-title">从任务启动工作区 & Agent</div>
+              <div class="field">
+                <span class="field-label">启动方式</span>
+                ${renderCustomSelect('start-mode', state.startMode, [
+                  { value: 'worktree', label: '新建 Git 工作树并启动 Agent' },
+                  { value: 'workspace-agent', label: '在现有工作区启动新 Agent' }
+                ])}
+              </div>
+              <div class="field-grid">
+                ${
+                  state.startMode === 'worktree'
+                    ? `<div class="field"><span class="field-label">目标项目</span>${renderCustomSelect('repo', state.repoId, repoOptions)}</div>`
+                    : `<div class="field"><span class="field-label">目标工作区</span>${renderCustomSelect('ws', state.workspaceId, wsOptions)}</div>`
+                }
+                <div class="field">
+                  <span class="field-label">AI Agent</span>
+                  ${renderCustomSelect('agent', state.agent, agentOptions)}
+                </div>
+              </div>
+              ${
+                state.startMode === 'worktree'
+                  ? `<div class="field"><span class="field-label">建议工作树 / 分支名称</span><input type="text" id="inp-branch" value="${esc(state.branchName || selectedTask.suggestedBranch)}" /></div>`
+                  : ''
+              }
+              <div class="field">
+                <span class="field-label">附加说明 (可选)</span>
+                <input type="text" id="inp-extra" placeholder="补充特定文件、仓库约束或实现要求..." value="${esc(state.extraPrompt)}" />
+              </div>
+              <button class="btn primary full" id="btn-start-work" ${state.busy === 'start' ? 'disabled' : ''}>
+                ${ICONS.rocket} ${state.busy === 'start' ? '正在启动 Agent...' : state.startMode === 'worktree' ? '创建工作树并启动 Agent' : '在工作区启动 Agent'}
+              </button>
+            </div>
+
+            <details ${(selectedTask.subtasks && selectedTask.subtasks.length > 0) ? 'open' : ''}>
+              <summary>子任务 (${(selectedTask.subtasks || []).length || selectedTask.subtaskCount || 0})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                ${(selectedTask.subtasks || [])
+                  .map(
+                    (s) => `
+                      <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                        <span style="color:${s.completed ? '#34d399' : 'var(--muted-fg)'};">${s.completed ? '✓' : '○'}</span>
+                        <span style="${s.completed ? 'text-decoration:line-through;color:var(--muted-fg);' : ''}">${esc(s.summary)}</span>
+                      </div>
+                    `
+                  )
+                  .join('')}
+                <div style="display:flex;gap:6px;">
+                  <input type="text" id="inp-subtask" placeholder="输入新子任务标题，按回车添加..." value="${esc(state.subtaskDraft)}" />
+                  <button class="btn" id="btn-add-subtask">添加</button>
+                </div>
+              </div>
+            </details>
+
+            <details ${(selectedTask.comments && selectedTask.comments.length > 0) ? 'open' : ''}>
+              <summary>Lark 评论 (${(selectedTask.comments || []).length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                ${(selectedTask.comments || [])
+                  .map(
+                    (c) => `
+                      <div style="padding:6px 8px;border-radius:6px;background:var(--muted);font-size:12px;">
+                        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted-fg);margin-bottom:2px;">
+                          <strong>${esc(c.creatorName)}</strong>
+                          <span>${shortDate(c.createdAtMs)}</span>
+                        </div>
+                        <div>${esc(c.content)}</div>
+                      </div>
+                    `
+                  )
+                  .join('')}
+                <div style="display:flex;gap:6px;">
+                  <input type="text" id="inp-comment" placeholder="输入 Lark 任务评论或完成总结..." value="${esc(state.commentDraft)}" />
+                  <button class="btn" id="btn-add-comment">评论</button>
+                </div>
+              </div>
+            </details>
+          `
+        } else {
+          html += `
+            <div class="tabs-bar">
+              <button class="tab-btn ${state.filter === 'assigned' ? 'active' : ''}" data-tab="assigned">分配给我</button>
+              <button class="tab-btn ${state.filter === 'linked' ? 'active' : ''}" data-tab="linked">
+                有工作区 ${linkedCount > 0 ? `<span class="tab-count">${linkedCount}</span>` : ''}
+              </button>
+            </div>
+
+            <div class="search-row">
+              <div class="search-box">
+                <span class="search-icon">${ICONS.search}</span>
+                <input type="search" id="inp-search" placeholder="搜索标题、GUID 或粘贴链接..." value="${esc(state.query)}" />
+              </div>
+              ${renderCustomSelect('completion', state.completion, [
+                { value: 'incomplete', label: '待办' },
+                { value: 'all', label: '全部' },
+                { value: 'completed', label: '已完成' }
+              ])}
+            </div>
+          `
+
+          if ((state.loading || state.syncing) && tasks.length === 0) {
+            html += `
+              <div class="task-list">
+                ${[1, 2, 3, 4, 5]
+                  .map(
+                    () => `
+                      <div class="skeleton-row">
+                        <div class="sk-box" style="width:32px;height:32px;border-radius:8px;"></div>
+                        <div style="display:flex;flex-direction:column;gap:6px;">
+                          <div class="sk-box" style="width:78%;height:13px;"></div>
+                          <div class="sk-box" style="width:45%;height:10px;"></div>
+                        </div>
+                        <div style="display:flex;gap:5px;">
+                          <div class="sk-box" style="width:26px;height:26px;"></div>
+                          <div class="sk-box" style="width:26px;height:26px;"></div>
+                        </div>
+                      </div>
+                    `
+                  )
+                  .join('')}
+              </div>
+            `
+          } else if (tasks.length === 0) {
+            html += `
+              <div class="empty-box">
+                <div>${state.filter === 'linked' ? '暂无已关联工作区的 Lark 任务' : '没有匹配的 Lark 任务'}</div>
+              </div>
+            `
+          } else {
+            html += `<div class="task-list">`
+            for (const t of tasks) {
+              const cat = classifyTask(t)
+              const clean = cleanTitle(t.summary)
+              const hasWs = t.linkedWorkspaces && t.linkedWorkspaces.length > 0
+              const dueStr = t.dueAtMs ? ` · 截止 ${shortDate(t.dueAtMs)}` : ''
+              const wsStr = hasWs ? ` · ⚡ ${t.linkedWorkspaces[0].name}` : ''
+
+              html += `
+                <div class="task-row ${hasWs ? 'linked' : ''} ${t.completed ? 'done' : ''}" data-guid="${esc(t.guid)}">
+                  <div class="cat-icon ${cat.color}" title="${esc(cat.tag)}">
+                    ${cat.icon}
+                  </div>
+                  <div class="task-body">
+                    <div class="task-title" title="${esc(clean)}">${esc(clean)}</div>
+                    <div class="task-meta">
+                      <span class="task-id">${esc(t.taskId)}</span>
+                      <span class="mini-tag ${cat.color}">${esc(cat.tag)}</span>
+                      <span>${shortDate(t.createdAtMs)}${esc(dueStr)}${esc(wsStr)}</span>
+                    </div>
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      class="act-pill ${hasWs ? 'play' : 'rocket'} btn-row-launch"
+                      data-guid="${esc(t.guid)}"
+                      title="${hasWs ? '打开已关联工作区' : '从任务启动工作区 & Agent'}"
+                    >
+                      ${hasWs ? ICONS.play : ICONS.rocket}
+                    </button>
+                    <button
+                      class="act-pill lark btn-row-lark"
+                      data-guid="${esc(t.guid)}"
+                      title="直接拉起 Lark 桌面客户端打开任务"
+                    >
+                      ${ICONS.external}
+                    </button>
+                  </div>
+                </div>
+              `
+            }
+            html += `</div>`
+          }
+        }
+
+        root.innerHTML = html
+        bindEvents(selectedTask)
+      }
+
+      function bindEvents(selectedTask) {
+        const byId = (id) => document.getElementById(id)
+
+        byId('btn-toggle-create')?.addEventListener('click', () => {
+          state.showCreate = !state.showCreate
+          render()
+        })
+        byId('btn-toggle-connect')?.addEventListener('click', () => {
+          state.showConnect = !state.showConnect
+          render()
+        })
+        byId('btn-refresh')?.addEventListener('click', () => loadSnapshot(true))
+        byId('btn-close-banner')?.addEventListener('click', () => {
+          state.banner = null
+          render()
+        })
+        byId('btn-login-lark')?.addEventListener('click', () => triggerLogin())
+        document.querySelectorAll('.btn-open-auth-url').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const url = state.snap?.auth?.pendingVerificationUrl
+            if (url) void openVerificationUrl(url)
+          })
+        })
+        document.querySelectorAll('.btn-check-auth-now').forEach((btn) => {
+          btn.addEventListener('click', () => void checkAuthStatus({ manual: true }))
+        })
+        byId('inp-auth-token')?.addEventListener('input', (e) => (state.authToken = e.target.value))
+        byId('btn-close-connect')?.addEventListener('click', () => {
+          state.showConnect = false
+          render()
+        })
+        byId('btn-save-creds')?.addEventListener('click', async () => {
+          state.busy = 'creds'
+          render()
+          try {
+            const res = await orca.plugin.request('lark.auth.saveCredentials', {
+              brand: state.authBrand,
+              appId: state.snap?.auth?.appId || '',
+              appSecret: null,
+              userAccessToken: state.authToken.trim() || null
+            })
+            state.authToken = ''
+            state.showConnect = false
+            state.banner = { tone: 'success', text: res.message }
+            await loadSnapshot(true)
+          } finally {
+            state.busy = null
+            render()
+          }
+        })
+        byId('inp-new-summary')?.addEventListener('input', (e) => (state.newSummary = e.target.value))
+        byId('inp-new-url')?.addEventListener('input', (e) => (state.newUrl = e.target.value))
+        byId('inp-new-desc')?.addEventListener('input', (e) => (state.newDesc = e.target.value))
+        byId('btn-submit-create')?.addEventListener('click', () => createNewTask())
+        byId('btn-cancel-create')?.addEventListener('click', () => {
+          state.showCreate = false
+          render()
+        })
+
+        // Instant client-side tab switching between '分配给我' and '有工作区' (0ms, no RPC flicker!)
+        document.querySelectorAll('[data-tab]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const nextTab = el.getAttribute('data-tab')
+            if (!nextTab || state.filter === nextTab) return
+            state.filter = nextTab
+            state.openDropdownId = null
+            if (state.snap) {
+              render()
+            } else {
+              loadSnapshot(false)
+            }
+          })
+        })
+
+        // Custom Select Dropdown triggers & options
+        document.querySelectorAll('[data-cselect-trigger]').forEach((btn) => {
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            const id = btn.getAttribute('data-cselect-trigger')
+            state.openDropdownId = state.openDropdownId === id ? null : id
+            render()
+          })
+        })
+
+        document.querySelectorAll('[data-cselect-opt]').forEach((item) => {
+          item.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            const id = item.getAttribute('data-cselect-opt')
+            const val = item.getAttribute('data-value')
+            state.openDropdownId = null
+            if (id === 'completion') {
+              if (state.completion !== val) {
+                state.completion = val
+                loadSnapshot(false)
+              } else {
+                render()
+              }
+            } else if (id === 'auth-brand') {
+              state.authBrand = val
+              render()
+            } else if (id === 'start-mode') {
+              state.startMode = val
+              render()
+            } else if (id === 'repo') {
+              state.repoId = val
+              render()
+            } else if (id === 'ws') {
+              state.workspaceId = val
+              render()
+            } else if (id === 'agent') {
+              state.agent = val
+              render()
+            }
+          })
+        })
+
+        const searchEl = byId('inp-search')
+        if (searchEl) {
+          searchEl.addEventListener('input', (e) => {
+            state.query = e.target.value
+          })
+          searchEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') loadSnapshot(false)
+          })
+        }
+
+        document.querySelectorAll('.task-row').forEach((row) => {
+          row.addEventListener('click', () => {
+            const guid = row.getAttribute('data-guid')
+            if (guid) openTaskDetail(guid)
+          })
+        })
+
+        document.querySelectorAll('.btn-row-launch').forEach((btn) => {
+          btn.addEventListener('click', (ev) => {
+            const guid = btn.getAttribute('data-guid')
+            const task = state.snap?.tasks?.find((t) => t.guid === guid)
+            if (task) quickAction(task, ev)
+          })
+        })
+
+        document.querySelectorAll('.btn-row-lark').forEach((btn) => {
+          btn.addEventListener('click', (ev) => {
+            const guid = btn.getAttribute('data-guid')
+            const task = state.snap?.tasks?.find((t) => t.guid === guid)
+            if (task) openInLark(task, ev)
+          })
+        })
+
+        if (selectedTask) {
+          byId('btn-back')?.addEventListener('click', () => openTaskDetail(null))
+          byId('btn-open-lark')?.addEventListener('click', (ev) => openInLark(selectedTask, ev))
+          byId('btn-toggle-status')?.addEventListener('click', () => toggleComplete(selectedTask))
+          byId('btn-edit-task')?.addEventListener('click', () => {
+            state.editingTask = !state.editingTask
+            state.editSummary = selectedTask.summary
+            state.editDesc = selectedTask.description || ''
+            render()
+          })
+          byId('inp-edit-summary')?.addEventListener('input', (e) => (state.editSummary = e.target.value))
+          byId('inp-edit-desc')?.addEventListener('input', (e) => (state.editDesc = e.target.value))
+          byId('btn-cancel-edit')?.addEventListener('click', () => {
+            state.editingTask = false
+            render()
+          })
+          byId('btn-save-edit')?.addEventListener('click', async () => {
+            if (!state.editSummary.trim()) return
+            state.busy = 'edit'
+            render()
+            try {
+              await orca.plugin.request('lark.task.update', {
+                taskGuid: selectedTask.guid,
+                summary: state.editSummary.trim(),
+                description: state.editDesc,
+                due: null
+              })
+              state.editingTask = false
+              state.banner = { tone: 'success', text: '任务修改已保存' }
+              await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+            } finally {
+              state.busy = null
+              render()
+            }
+          })
+          // Custom selects handle start-mode, repo, ws, and agent
+          byId('inp-branch')?.addEventListener('input', (e) => (state.branchName = e.target.value))
+          byId('inp-extra')?.addEventListener('input', (e) => (state.extraPrompt = e.target.value))
+          byId('btn-start-work')?.addEventListener('click', () => startWork(selectedTask))
+          byId('inp-subtask')?.addEventListener('input', (e) => (state.subtaskDraft = e.target.value))
+          byId('btn-add-subtask')?.addEventListener('click', async () => {
+            if (!state.subtaskDraft.trim()) return
+            await orca.plugin.request('lark.task.addSubtask', {
+              taskGuid: selectedTask.guid,
+              summary: state.subtaskDraft.trim()
+            })
+            state.subtaskDraft = ''
+            await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+          })
+          byId('inp-comment')?.addEventListener('input', (e) => (state.commentDraft = e.target.value))
+          byId('btn-add-comment')?.addEventListener('click', async () => {
+            if (!state.commentDraft.trim()) return
+            await orca.plugin.request('lark.task.addComment', {
+              taskGuid: selectedTask.guid,
+              content: state.commentDraft.trim()
+            })
+            state.commentDraft = ''
+            await loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+          })
+          document.querySelectorAll('.btn-open-ws').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const wsId = btn.getAttribute('data-ws')
+              if (wsId) orca.plugin.request('lark.work.openWorkspace', { workspaceId: wsId })
+            })
+          })
+        }
+      }
+
+      document.addEventListener('click', () => {
+        if (state.openDropdownId) {
+          state.openDropdownId = null
+          render()
+        }
+      })
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.openDropdownId) {
+          state.openDropdownId = null
+          render()
+        }
+      })
+
+      orca.plugin.on('lark.state.changed', (ev) => {
+        const reason = ev?.reason || ''
+        if (ev?.auth) {
+          applyIncomingAuth(ev.auth, { reason, message: ev.message })
+        } else if (ev?.message && (reason === 'auth.failed' || reason === 'auth.expired')) {
+          state.banner = { tone: 'danger', text: ev.message }
+          render()
+        }
+        if (reason.startsWith('auth.')) {
+          lastFetchedAtByQuery.clear()
+          const shouldSyncTasks = ev?.auth
+            ? Boolean(ev.auth.connected)
+            : reason === 'auth.completed' || reason === 'auth.changed' || reason === 'auth.updated'
+          void loadSnapshot({ forceRefresh: shouldSyncTasks, bypassClientCache: true })
+          return
+        }
+        void loadSnapshot({
+          forceRefresh: reason === 'command.refresh',
+          bypassClientCache: true
+        })
+      })
+      orca.on('workspace.changed', () => {
+        void loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+      })
+      orca.on('agent.status.changed', () => {
+        void loadSnapshot({ forceRefresh: false, bypassClientCache: true })
+      })
+      window.addEventListener('focus', () => {
+        void checkAuthStatus({ trigger: 'focus' })
+      })
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          void checkAuthStatus({ trigger: 'focus' })
+        }
+      })
+      void loadSnapshot(false)
+    </script>
+  </body>
+</html>
